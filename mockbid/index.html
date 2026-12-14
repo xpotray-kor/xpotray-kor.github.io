@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>모의입찰 노트</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0a2540">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="모의입찰">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--panel:#0f3157;--line:#25507c;--ink:#fff;--mute:#a9c2dc;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;
+  padding:calc(24px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));-webkit-tap-highlight-color:transparent;word-break:keep-all}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;max-width:440px;width:100%;margin:0 auto}
+img.logo{width:96px;height:96px;border-radius:22px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+h1{font-size:clamp(30px,8vw,40px);line-height:1.1;font-weight:300;margin:0}h1 b{font-weight:700}
+p{margin:0;color:var(--mute)}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:14px;font:inherit;font-weight:700;font-size:18px;text-decoration:none;border:0;cursor:pointer}
+.go{background:var(--pink);color:#fff}
+.inst{background:var(--sky);color:var(--bg)}
+:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:15px}
+.box b{color:var(--ink)}.box ol{margin:6px 0 0;padding-left:1.2em;color:var(--mute)}
+#status{min-height:1.5em;color:var(--sky);font-size:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="icons/icon-192.png" alt="">
+  <h1><b>모의입찰</b> 노트</h1>
+  <p>스피드옥션 쌈박물건이 매일 아침 자동으로 들어오는 경매·공매 모의입찰 노트입니다.</p>
+  <a class="btn go" id="go" href="https://claude.ai/artifact/SMqtMLxduqwskBKb1Z37m7">노트 열기</a>
+  <p id="status" role="status"></p>
+  <button class="btn inst" id="install" type="button" hidden>홈 화면에 앱 설치</button>
+  <div class="box" id="ios" hidden><b>아이폰·아이패드</b>
+    <ol><li>Safari 아래쪽 공유 버튼(□↑)을 누르고</li><li>"홈 화면에 추가"를 고른 뒤 "추가"를 누르세요.</li></ol></div>
+  <div class="box" id="android" hidden><b>안드로이드</b>
+    <ol><li>Chrome 오른쪽 위 ⋮ 메뉴를 누르고</li><li>"홈 화면에 추가" 또는 "앱 설치"를 누르세요.</li></ol></div>
+  <p style="font-size:13px">노트는 claude.ai에 로그인한 상태에서 열립니다. 처음 한 번만 로그인하면 됩니다.</p>
+</main>
+<script>
+{
+const ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+const go=document.getElementById('go'), st=document.getElementById('status'), inst=document.getElementById('install');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!standalone){document.getElementById(ios?'ios':'android').hidden=false}
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;inst.hidden=false;document.getElementById('android').hidden=true});
+inst.addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;inst.hidden=true});
+addEventListener('appinstalled',()=>{inst.hidden=true;st.textContent='홈 화면에 설치됐어요.'});
+// 홈 화면 아이콘으로 열었으면 바로 노트로 이동 (오프라인이면 안내)
+if(standalone){
+  if(navigator.onLine){st.textContent='노트를 여는 중…';setTimeout(()=>location.href=go.href,300)}
+  else st.textContent='인터넷에 연결되면 노트를 열 수 있어요.';
+  addEventListener('online',()=>{st.textContent='노트를 여는 중…';location.href=go.href});
+}
+}
+</script>
+</body>
+</html>

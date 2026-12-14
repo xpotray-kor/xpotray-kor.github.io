@@ -1,0 +1,20 @@
+{
+  "name": "경매·공매 모의입찰 노트",
+  "short_name": "모의입찰",
+  "description": "스피드옥션 쌈박물건을 받아 모의입찰가를 적고 낙찰 결과와 비교하는 노트",
+  "id": "/mockbid/",
+  "start_url": "/mockbid/?source=pwa",
+  "scope": "/mockbid/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "lang": "ko",
+  "background_color": "#0a2540",
+  "theme_color": "#0a2540",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
