@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>로비의 매매 타점 레이더 · 삼성전자 · SK하이닉스</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/lightweight-charts.standalone.production.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <div class="brand">
+        <strong>매매 타점 레이더</strong>
+        <span>삼성전자 · SK하이닉스 일봉 분석</span>
+      </div>
+      <nav class="tabs" id="stock-tabs" role="tablist" aria-label="종목 선택">
+        <button role="tab" data-code="005930" aria-selected="true">삼성전자</button>
+        <button role="tab" data-code="000660" aria-selected="false">SK하이닉스</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap" id="app">
+    <p class="loading" id="loading">데이터를 불러오는 중입니다…</p>
+
+    <section class="hero" id="hero" hidden>
+      <div class="quote">
+        <h1 id="q-name">-</h1>
+        <div class="q-price"><b id="q-price">-</b><span id="q-chg">-</span></div>
+        <p class="muted" id="q-date">-</p>
+      </div>
+      <div class="gauge-box">
+        <div class="gauge" id="gauge" aria-hidden="true">
+          <div class="gauge-track"><i id="gauge-needle"></i></div>
+          <div class="gauge-scale"><span>강한 매도</span><span>관망</span><span>강한 매수</span></div>
+        </div>
+        <p class="verdict"><span id="v-label">-</span> <small id="v-score">-</small></p>
+      </div>
+    </section>
+
+    <section class="plan" id="plan" hidden>
+      <article class="pcard buy">
+        <h2>매수 타점</h2>
+        <p class="pmain" id="p-buy">-</p>
+        <ul id="p-supports"></ul>
+      </article>
+      <article class="pcard sell">
+        <h2>매도·목표가</h2>
+        <p class="pmain" id="p-sell">-</p>
+        <ul id="p-resist"></ul>
+      </article>
+      <article class="pcard stop">
+        <h2>손절가</h2>
+        <p class="pmain" id="p-stop">-</p>
+        <ul id="p-risk"></ul>
+      </article>
+    </section>
+
+    <section class="panel" id="reasons-panel" hidden>
+      <h2>왜 이렇게 판단했나</h2>
+      <ul class="reasons" id="reasons"></ul>
+    </section>
+
+    <section class="panel chart-panel" id="chart-panel" hidden>
+      <div class="chart-bar">
+        <div class="seg" id="range-seg" role="group" aria-label="기간">
+          <button data-range="60">3개월</button>
+          <button data-range="125" aria-pressed="true">6개월</button>
+          <button data-range="250">1년</button>
+          <button data-range="9999">전체</button>
+        </div>
+        <div class="toggles">
+          <label><input type="checkbox" id="t-ma" checked> 이동평균</label>
+          <label><input type="checkbox" id="t-bb"> 볼린저</label>
+          <label><input type="checkbox" id="t-cloud"> 일목 구름</label>
+          <label><input type="checkbox" id="t-sig" checked> 신호</label>
+        </div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div id="chart-main" class="chart-main"></div>
+      <div class="seg sub-seg" id="sub-seg" role="group" aria-label="보조지표">
+        <button data-sub="flow" aria-pressed="true">수급</button>
+        <button data-sub="rsi">RSI</button>
+        <button data-sub="macd">MACD</button>
+        <button data-sub="stoch">스토캐스틱</button>
+      </div>
+      <div id="chart-sub" class="chart-sub"></div>
+      <p class="muted small">빨간 ▲ 매수 신호, 파란 ▼ 매도 신호. 신호 위에 마우스를 올리거나 아래 '최근 신호'에서 기법 이름을 볼 수 있습니다.</p>
+    </section>
+
+    <section class="panel" id="score-panel" hidden>
+      <h2>고수 기법별 과거 적중률 <small class="muted" id="score-sub"></small></h2>
+      <p class="muted small">각 기법이 지난 3년 이 종목에서 낸 신호를 그대로 따라 했을 때, 10거래일 뒤 주가 방향이 맞은 비율입니다. 매수는 올랐으면, 매도는 내렸으면 적중입니다. 적중률이 높은 기법의 신호일수록 종합 판단에서 비중이 커집니다.</p>
+      <div class="table-wrap"><table class="score">
+        <thead><tr><th>기법</th><th>매수 신호</th><th>매도 신호</th><th>최근 신호</th></tr></thead>
+        <tbody id="score-body"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel" id="recent-panel" hidden>
+      <h2>최근 신호</h2>
+      <div class="table-wrap"><table class="recent">
+        <thead><tr><th>날짜</th><th>구분</th><th>기법</th><th>내용</th><th>당시 종가</th><th>10일 뒤</th></tr></thead>
+        <tbody id="recent-body"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel notice">
+      <h2>꼭 읽어 주세요</h2>
+      <ul>
+        <li>이 화면은 <b>투자 판단 참고용</b>입니다. 매수·매도 권유가 아니며, 투자 결과의 책임은 투자자 본인에게 있습니다.</li>
+        <li>일봉 종가 기준 분석입니다. 장중 가격과 다를 수 있고, 데이터는 평일 장 마감 후(16:10, 18:40) 자동 갱신됩니다.</li>
+        <li>과거 적중률은 미래 수익을 보장하지 않습니다. 표본이 적은 기법은 적중률이 크게 흔들릴 수 있습니다.</li>
+        <li>손절가를 먼저 정하고, 한 번에 사지 말고 지지선마다 나눠 사는 분할 매수를 권합니다.</li>
+      </ul>
+      <p class="muted small">데이터: 네이버 금융(일봉·투자자별 순매수). 차트: TradingView Lightweight Charts™.</p>
+    </section>
+  </main>
+</body>
+</html>
