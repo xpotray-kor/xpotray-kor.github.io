@@ -44,6 +44,22 @@
       </div>
     </section>
 
+    <section class="panel live" id="live-panel" hidden>
+      <div class="live-head">
+        <h2>장중 실시간 타점 <small class="muted">당일 단타 기준</small></h2>
+        <span class="live-badge" id="live-badge">-</span>
+      </div>
+      <p class="muted small" id="live-bias">-</p>
+      <div class="plan inner">
+        <article class="pcard buy"><h2>매수가</h2><p class="pmain" id="l-buy">-</p><p class="muted small" id="l-buy-why">-</p></article>
+        <article class="pcard sell"><h2>매도가(목표)</h2><p class="pmain" id="l-sell">-</p><p class="muted small" id="l-sell-why">-</p></article>
+        <article class="pcard stop"><h2>손절가</h2><p class="pmain" id="l-stop">-</p><p class="muted small" id="l-rr">-</p></article>
+      </div>
+      <div id="chart-live" class="chart-live"></div>
+      <details class="lv-more"><summary>장중 지지·저항 전체 보기</summary><ul class="lv-list" id="l-levels"></ul></details>
+    </section>
+
+    <h2 class="sec-title" id="swing-title" hidden>스윙 타점 <small class="muted">일봉 기준 · 며칠~몇 주 보유</small></h2>
     <section class="plan" id="plan" hidden>
       <article class="pcard buy">
         <h2>매수 타점</h2>
@@ -115,7 +131,8 @@
       <h2>꼭 읽어 주세요</h2>
       <ul>
         <li>이 화면은 <b>투자 판단 참고용</b>입니다. 매수·매도 권유가 아니며, 투자 결과의 책임은 투자자 본인에게 있습니다.</li>
-        <li>일봉 종가 기준 분석입니다. 장중 가격과 다를 수 있고, 데이터는 평일 장 마감 후(16:10, 18:40) 자동 갱신됩니다.</li>
+        <li>장중에는 약 1~2분 간격으로 실시간 시세를 받아 매수가·매도가·손절가를 다시 계산합니다(평일 09:00~15:30). 자동 수집이 늦게 시작되는 날은 몇 분 더 늦을 수 있습니다.</li>
+        <li>장중 단타 타점은 당일 VWAP·전일 고저·피봇·시초 30분 고저를 기준으로 하고, 스윙 타점은 일봉 기법을 기준으로 합니다.</li>
         <li>과거 적중률은 미래 수익을 보장하지 않습니다. 표본이 적은 기법은 적중률이 크게 흔들릴 수 있습니다.</li>
         <li>손절가를 먼저 정하고, 한 번에 사지 말고 지지선마다 나눠 사는 분할 매수를 권합니다.</li>
       </ul>

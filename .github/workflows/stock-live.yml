@@ -1,0 +1,30 @@
+name: 장중 실시간 시세 (1분 간격)
+
+# 평일 08:50 KST에 시작해 1분마다 시세를 받아 live-data 브랜치에 올린다.
+# 한 작업은 최대 5시간 50분이라, 14:30 KST에 두 번째 작업이 이어서 장 마감(15:40)까지 돈다.
+on:
+  schedule:
+    - cron: "50 23 * * 0-4"
+    - cron: "30 5 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stock-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 장 마감까지 1분마다 갱신
+        run: python3 scripts/live_stock.py loop "$RUNNER_TEMP/live.json" bash scripts/push_live.sh "$RUNNER_TEMP/live.json"

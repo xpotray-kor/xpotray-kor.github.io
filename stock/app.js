@@ -8,16 +8,64 @@
   const UP = "#f04452", DOWN = "#3d8bfd";
   const SHORT = { pullback: "눌림", basebar: "기준봉", squeeze: "스퀴즈", divergence: "다이버", macd: "MACD", stoch: "스토캐", ichimoku: "구름", flow: "수급", breakout: "돌파" };
 
-  const state = { code: "005930", range: 125, sub: "flow", cache: {}, charts: [] };
+  const state = { code: "005930", range: 125, sub: "flow", cache: {}, charts: [], live: null, liveKey: "" };
+  const REPO = "xpotray-kor/xpotray-kor.github.io";
+  const LIVE_SOURCES = [
+    // GitHub API는 캐시가 없어 가장 빠르다(IP당 시간 60회). 막히면 5분 캐시가 있는 raw 주소로.
+    { url: `https://api.github.com/repos/${REPO}/contents/live.json?ref=live-data`, headers: { Accept: "application/vnd.github.raw+json" } },
+    { url: `https://raw.githubusercontent.com/${REPO}/live-data/live.json`, headers: {} },
+  ];
 
   async function load(code) {
     if (!state.cache[code]) {
       const res = await fetch(`data/${code}.json?v=${Date.now().toString().slice(0, -5)}`);
       if (!res.ok) throw new Error(`데이터를 받지 못했습니다 (${res.status})`);
-      const doc = await res.json();
-      state.cache[code] = { doc, an: E.analyze(doc.candles) };
+      state.cache[code] = { base: await res.json() };
     }
-    return state.cache[code];
+    const entry = state.cache[code], L = state.live && state.live.stocks[code];
+    const key = L && L.day ? state.live.updated : "base";
+    if (entry.key !== key) {
+      // 실시간 당일 봉을 일봉 끝에 붙이거나(새 날) 바꿔 끼운다(같은 날)
+      const candles = entry.base.candles.slice();
+      if (L && L.day) {
+        const last = candles[candles.length - 1];
+        const bar = { ...L.day, ...(last.t === L.day.t ? { f: last.f, i: last.i } : {}) };
+        if (last.t === L.day.t) candles[candles.length - 1] = bar;
+        else if (last.t < L.day.t) candles.push(bar);
+      }
+      entry.doc = { ...entry.base, candles };
+      entry.an = E.analyze(candles);
+      entry.key = key;
+    }
+    return entry;
+  }
+
+  async function fetchLive() {
+    for (const src of LIVE_SOURCES) {
+      try {
+        const res = await fetch(src.url, { headers: src.headers, cache: "no-store" });
+        if (!res.ok) continue;
+        const live = await res.json();
+        if (live && live.stocks) return live;
+      } catch (e) { /* 다음 소스 */ }
+    }
+    return null;
+  }
+
+  function kstNow() {
+    const d = new Date(Date.now() + 9 * 3600e3);
+    return { day: d.getUTCDay(), hm: d.getUTCHours() * 100 + d.getUTCMinutes() };
+  }
+  const marketOpen = () => { const k = kstNow(); return k.day >= 1 && k.day <= 5 && k.hm >= 855 && k.hm <= 1545; };
+
+  async function pollLive() {
+    const live = await fetchLive();
+    if (live && live.updated !== state.liveKey) {
+      state.live = live; state.liveKey = live.updated;
+      render();
+    }
+    clearTimeout(state.pollTimer);
+    state.pollTimer = setTimeout(pollLive, marketOpen() ? 75e3 : 10 * 60e3);
   }
 
   async function render() {
@@ -25,9 +73,10 @@
     try { data = await load(state.code); }
     catch (e) { $("loading").hidden = false; $("loading").textContent = e.message; return; }
     $("loading").hidden = true;
-    ["hero", "plan", "reasons-panel", "chart-panel", "score-panel", "recent-panel"].forEach(id => $(id).hidden = false);
+    ["hero", "plan", "swing-title", "reasons-panel", "chart-panel", "score-panel", "recent-panel"].forEach(id => $(id).hidden = false);
     const { doc, an } = data;
     renderHero(doc, an);
+    renderLive(doc, an);
     renderPlan(doc, an);
     renderReasons(an);
     renderChart(doc, an);
@@ -42,12 +91,68 @@
     $("q-price").textContent = won(last.c);
     $("q-chg").textContent = `${chg >= 0 ? "▲" : "▼"} ${Math.abs(chg).toLocaleString()} (${pct(r, 2)})`;
     $("q-chg").className = chg >= 0 ? "up" : "down";
-    $("q-date").textContent = `${last.t} 종가 기준 · 데이터 갱신 ${doc.updated}`;
+    const L = state.live && state.live.stocks[doc.code];
+    if (L && L.day && L.day.t === last.t) {
+      $("q-chg").textContent = `${L.chg >= 0 ? "▲" : "▼"} ${Math.abs(L.chg).toLocaleString()} (${L.rate >= 0 ? "+" : ""}${L.rate.toFixed(2)}%)`;
+      $("q-chg").className = L.chg >= 0 ? "up" : "down";
+      $("q-date").textContent = L.status === "OPEN" ? `실시간 · ${state.live.updated.slice(11, 16)} 기준` : `${last.t} 장 마감 · 마지막 확인 ${state.live.updated.slice(5, 16)}`;
+    } else $("q-date").textContent = `${last.t} 종가 기준 · 데이터 갱신 ${doc.updated}`;
     const v = an.verdict;
     $("gauge-needle").style.left = (v.score + 100) / 2 + "%";
     $("v-label").textContent = v.label;
     $("v-label").className = v.score >= 15 ? "up" : v.score <= -15 ? "down" : "";
     $("v-score").textContent = `종합 점수 ${v.score > 0 ? "+" : ""}${v.score} / 100`;
+  }
+
+  function renderLive(doc, an) {
+    const L = state.live && state.live.stocks[doc.code];
+    const cs = doc.candles, n = cs.length;
+    if (!L || !L.minutes || !L.minutes.length || !L.day) { $("live-panel").hidden = true; return; }
+    const idx = cs.findIndex(c => c.t === L.day.t);
+    const prev = cs[(idx > 0 ? idx : n) - 1];
+    const R = E.intraday(L.minutes, prev, an.levels.atr, L.price);
+    if (!R) { $("live-panel").hidden = true; return; }
+    $("live-panel").hidden = false;
+    const open = L.status === "OPEN";
+    $("live-badge").textContent = open ? `실시간 ${state.live.updated.slice(11, 16)}` : `장 마감 · ${L.day.t.slice(5)} 기준`;
+    $("live-badge").className = "live-badge" + (open ? " on" : "");
+    $("live-bias").textContent = `현재가 ${won(R.price)} · VWAP ${won(R.vw)} · ${R.bias}`
+      + (open ? "" : " · 다음 장 시작 전에는 직전 거래일 기준으로 보여 드립니다");
+    const d = x => `<small class="muted">${pct(x / R.price - 1)}</small>`;
+    $("l-buy").innerHTML = `${R.buy.price.toLocaleString()} ${d(R.buy.price)}`;
+    $("l-buy-why").textContent = (R.biasSide > 0 ? "눌림 매수: " : R.biasSide < 0 ? "반등 대기: " : "지지 확인: ") + R.buy.label;
+    $("l-sell").innerHTML = `${R.sell.price.toLocaleString()} ${d(R.sell.price)}`;
+    $("l-sell-why").textContent = "저항: " + R.sell.label;
+    $("l-stop").innerHTML = `${R.stop.toLocaleString()} ${d(R.stop)}`;
+    $("l-rr").textContent = `손익비 ${R.rr.toFixed(2)} · ${R.rr >= 2 ? "유리" : R.rr >= 1 ? "보통" : "불리, 진입 보류 권장"}`;
+    const all = R.levels.concat([{ price: Math.round(R.price), label: "▶ 현재가", now: true }]).sort((a, b) => b.price - a.price);
+    $("l-levels").innerHTML = all.map(x => `<li class="${x.now ? "now" : ""}"><span>${x.label}</span><b>${x.price.toLocaleString()}</b></li>`).join("");
+
+    // 1분봉 차트
+    if (state.liveChart) { state.liveChart.remove(); state.liveChart = null; }
+    const el = $("chart-live"), LW = window.LightweightCharts;
+    const ch = LW.createChart(el, { ...baseOpts(el.clientHeight), width: el.clientWidth });
+    ch.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#263040" } });
+    state.liveChart = ch;
+    const [Y, M, D] = L.day.t.split("-").map(Number);
+    const ts = hhmm => Date.UTC(Y, M - 1, D, +hhmm.slice(0, 2), +hhmm.slice(2)) / 1000; // KST 시각을 그대로 표시
+    const cd = ch.addCandlestickSeries({
+      upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN,
+      // 손절·목표선이 화면 밖으로 나가지 않게 세로 범위에 포함
+      autoscaleInfoProvider: orig => {
+        const r = orig(); if (!r) return r;
+        r.priceRange.minValue = Math.min(r.priceRange.minValue, R.stop, R.buy.price);
+        r.priceRange.maxValue = Math.max(r.priceRange.maxValue, R.sell.price);
+        return r;
+      },
+    });
+    cd.setData(L.minutes.map(m => ({ time: ts(m[0]), open: m[1], high: m[2], low: m[3], close: m[4] })));
+    const vw = ch.addLineSeries({ color: "#e2c044", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    vw.setData(L.minutes.map((m, k) => ({ time: ts(m[0]), value: R.vwap[k] })));
+    cd.createPriceLine({ price: R.buy.price, color: UP, lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "매수" });
+    cd.createPriceLine({ price: R.sell.price, color: DOWN, lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "매도" });
+    cd.createPriceLine({ price: R.stop, color: "#f5a524", lineStyle: 1, lineWidth: 1, axisLabelVisible: true, title: "손절" });
+    ch.timeScale().fitContent();
   }
 
   function lvlList(el, arr, c) {
@@ -190,6 +295,7 @@
     state.ro = new ResizeObserver(() => {
       main.applyOptions({ width: mainEl.clientWidth, height: mainEl.clientHeight });
       sub.applyOptions({ width: subEl.clientWidth, height: subEl.clientHeight });
+      if (state.liveChart) state.liveChart.applyOptions({ width: $("chart-live").clientWidth });
     });
     state.ro.observe(mainEl);
   }
@@ -243,5 +349,6 @@
 
   const fromHash = location.hash.slice(1);
   if (fromHash === "000660") { state.code = fromHash; pressed("stock-tabs", document.querySelector('[data-code="000660"]'), "aria-selected"); }
-  render();
+  render().then(pollLive);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLive(); });
 })();

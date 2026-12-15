@@ -54,6 +54,20 @@ h2 { font-size: 17px; margin-bottom: 12px; }
 .pcard li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-top: 1px dashed var(--line); }
 .pcard li b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
+.live-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.live-head h2 { margin-bottom: 4px; }
+.live-badge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #263040; color: var(--muted); white-space: nowrap; }
+.live-badge.on { background: rgba(63,208,127,.15); color: #3fd07f; }
+.live-badge.on::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3fd07f; margin-right: 6px; animation: blink 1.4s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.plan.inner { margin: 10px 0; }
+.plan.inner .pcard { background: #10151c; }
+.chart-live { height: 240px; }
+.lv-more summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.lv-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; font-size: 13px; }
+.lv-list li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding: 3px 0; }
+.lv-list li.now { color: var(--accent); font-weight: 700; }
+.sec-title { font-size: 17px; margin: 18px 0 10px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
 .reasons { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; }
 .reasons li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
@@ -90,4 +104,11 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tabs button { flex: 1; }
   .hero, .plan, .reasons { grid-template-columns: 1fr; }
   .chart-main { height: 340px; }
+  .q-price { flex-wrap: wrap; } .q-price b { font-size: 30px; }
+  .plan.inner { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .plan.inner .pcard { padding: 10px 8px; }
+  .plan.inner .pmain { font-size: 15px; margin-bottom: 4px; }
+  .plan.inner .pmain small { display: block; font-size: 12px; }
+  .plan.inner .small { font-size: 11px; }
+  .chart-live { height: 220px; }
 }
