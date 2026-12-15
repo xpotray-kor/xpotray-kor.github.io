@@ -366,7 +366,53 @@
     return { I, events, card, levels: levels(I, candles), verdict: verdict(I, events, card) };
   }
 
-  const api = { analyze, indicators, STRATEGIES, HORIZON, fmtQty, sma, ema, rsi };
+  // ---------- 장중(당일) 단타 타점 ----------
+  // minutes: [[HHMM, o, h, l, c, v], ...] 1분봉, prev: 전일 일봉 {h,l,c}, dayAtr: 일봉 ATR
+  function intraday(minutes, prev, dayAtr, price) {
+    if (!minutes || !minutes.length) return null;
+    let pv = 0, vv = 0;
+    const vwap = minutes.map(m => { const tp = (m[2] + m[3] + m[4]) / 3; pv += tp * m[5]; vv += m[5]; return vv ? pv / vv : tp; });
+    const p = price || minutes[minutes.length - 1][4];
+    const dayH = Math.max(...minutes.map(m => m[2]), p), dayL = Math.min(...minutes.map(m => m[3]), p);
+    const open = minutes[0][1];
+    const or = minutes.filter(m => m[0] < "0930");
+    const orH = or.length ? Math.max(...or.map(m => m[2])) : null, orL = or.length ? Math.min(...or.map(m => m[3])) : null;
+    const P = (prev.h + prev.l + prev.c) / 3, rng = prev.h - prev.l;
+    const piv = { P, R1: 2 * P - prev.l, S1: 2 * P - prev.h, R2: P + rng, S2: P - rng };
+    const vw = vwap[vwap.length - 1], vwPrev = vwap[Math.max(0, vwap.length - 16)];
+    const levels = [
+      { price: vw, label: "VWAP(당일 평균단가)" }, { price: open, label: "시가" },
+      { price: prev.c, label: "전일 종가" }, { price: prev.h, label: "전일 고가" }, { price: prev.l, label: "전일 저가" },
+      { price: piv.P, label: "피봇 P" }, { price: piv.R1, label: "피봇 R1" }, { price: piv.R2, label: "피봇 R2" },
+      { price: piv.S1, label: "피봇 S1" }, { price: piv.S2, label: "피봇 S2" },
+      { price: dayH, label: "당일 고가" }, { price: dayL, label: "당일 저가" },
+    ];
+    if (orH != null && minutes.length > 30) levels.push({ price: orH, label: "30분 시초 고가" }, { price: orL, label: "30분 시초 저가" });
+    levels.forEach(x => x.price = Math.round(x.price));
+    const tick = Math.max(1, p * 0.0015);
+    const below = levels.filter(x => x.price < p - tick).sort((a, b) => b.price - a.price);
+    const above = levels.filter(x => x.price > p + tick).sort((a, b) => a.price - b.price);
+    const bull = p > vw && vw >= vwPrev;
+    const bear = p < vw && vw <= vwPrev;
+    // 매수가: 상승 우위면 바로 아래 지지(눌림), 하락 우위면 한 단계 더 아래(반등 대기)
+    const buyLv = (bull ? below[0] : below[1] || below[0]) || { price: Math.round(p - 0.3 * dayAtr), label: "ATR 0.3배 아래" };
+    const nextSup = levels.filter(x => x.price < buyLv.price - tick).sort((a, b) => b.price - a.price)[0];
+    let stop = nextSup ? nextSup.price - 0.1 * dayAtr : buyLv.price - 0.4 * dayAtr;
+    stop = Math.round(Math.max(stop, buyLv.price - 0.45 * dayAtr));
+    if (stop >= buyLv.price) stop = Math.round(buyLv.price - 0.25 * dayAtr);
+    const sellLv = levels.filter(x => x.price > Math.max(p + tick, buyLv.price + 0.2 * dayAtr)).sort((a, b) => a.price - b.price)[0]
+      || { price: Math.round(Math.max(p, buyLv.price) + 0.5 * dayAtr), label: "ATR 0.5배 위" };
+    return {
+      vwap, vw, price: p, dayH, dayL, open, orH, orL, piv, levels,
+      bias: bull ? "상승 우위 (VWAP 위, VWAP 상승)" : bear ? "하락 우위 (VWAP 아래, VWAP 하락)" : "방향 탐색 중",
+      biasSide: bull ? 1 : bear ? -1 : 0,
+      buy: buyLv, sell: sellLv, stop,
+      rr: (sellLv.price - buyLv.price) / Math.max(1, buyLv.price - stop),
+      supports: below.slice(0, 4), resist: above.slice(0, 4),
+    };
+  }
+
+  const api = { analyze, intraday, indicators, STRATEGIES, HORIZON, fmtQty, sma, ema, rsi };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.StockEngine = api;
 })(typeof window !== "undefined" ? window : globalThis);
