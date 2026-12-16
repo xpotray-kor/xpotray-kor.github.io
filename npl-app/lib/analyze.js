@@ -138,21 +138,29 @@ function analyze({ detail, registries, listing, comps = [], tradeHistory = null 
     add('private', text + '.');
   }
   // NPL 수익 판정: 개인 근저당 채권을 사서 배당으로 회수한다고 보고
-  // 수익 = 예상 배당 − 채권 매입가(예상 배당의 70%로 가정) − 근저당 이전비용(채권최고액 0.24% + 법무사 등 30만원)
-  const BUY_RATE = 0.7;
+  // 추천 매입가 = 예상 배당 − 근저당 이전비용(채권최고액 0.24% + 법무사 등 30만원) − 최소 수익 500만원 (10만원 단위 내림)
+  // 판정은 배당 여유(= 예상 배당 − 이전비용, 매입가를 빼기 전 남는 돈)로 합니다: 500만원 미만이면 추천 매입가가 없어 부적합.
+  const MIN_PROFIT = 5e6;
+  const roomOf = (paid, fee) => paid - fee;
+  const priceOf = room => room > MIN_PROFIT ? Math.floor((room - MIN_PROFIT) / 1e5) * 1e5 : 0;
   const nplItems = privateMortgages.map(pm => {
     const got = sim.rows.find(r => r.key === 'm' + pm.no);
     const alt = simNoFamily && simNoFamily.rows.find(r => r.key === 'm' + pm.no);
     const fee = Math.round(((pm.maxAmount || 0) * 0.0024 + 300000) / 1e4) * 1e4;
-    const calc = paid => { const buy = Math.round(paid * BUY_RATE / 1e4) * 1e4; return { buy, profit: paid - buy - fee }; };
-    const base = calc(got ? got.paid : 0);
-    return { no: pm.no, who: pm.people.map(p => p.name).join(', '), paid: got ? got.paid : 0, fee, ...base, altPaid: alt ? alt.paid : null, altProfit: alt ? alt.paid - Math.round(alt.paid * BUY_RATE / 1e4) * 1e4 - fee : null };
+    const paid = got ? got.paid : 0;
+    const room = roomOf(paid, fee), buy = priceOf(room);
+    const altRoom = alt ? roomOf(alt.paid, fee) : null;
+    return { no: pm.no, who: pm.people.map(p => p.name).join(', '), paid, fee, room, buy, profit: buy ? room - buy : 0,
+      altPaid: alt ? alt.paid : null, altRoom, altBuy: alt ? priceOf(altRoom) : null };
   });
-  const nplProfit = nplItems.reduce((s, x) => s + x.profit, 0);
+  const verdictOf = room => room < MIN_PROFIT ? '부적합' : room < 2e7 ? '적합' : '적극추천';
+  const sumPos = k => nplItems.reduce((s, x) => s + Math.max(0, x[k] != null ? x[k] : x.room), 0);
+  const nplRoom = sumPos('room');
   const npl = privateMortgages.length ? {
-    buyRate: BUY_RATE, items: nplItems, profit: nplProfit,
-    altProfit: nplItems.some(x => x.altProfit != null) ? nplItems.reduce((s, x) => s + (x.altProfit != null ? x.altProfit : x.profit), 0) : null,
-    verdict: nplProfit < 5e6 ? '부적합' : nplProfit < 2e7 ? '적합' : '적극추천',
+    minProfit: MIN_PROFIT, items: nplItems, room: nplRoom,
+    buy: nplItems.reduce((s, x) => s + x.buy, 0), profit: nplItems.reduce((s, x) => s + x.profit, 0),
+    altRoom: nplItems.some(x => x.altRoom != null) ? sumPos('altRoom') : null,
+    verdict: verdictOf(nplRoom),
   } : null;
   if (npl) {
     add('private', `개인 근저당의 실제 채권액은 채권최고액보다 적은 경우가 많습니다(보통 원금의 120~130%로 설정). 매입 전 채권계산서·차용증·이자 약정으로 실제 청구 가능액을 확인해야 하고, 그보다 많이 배당받을 수는 없습니다.`);

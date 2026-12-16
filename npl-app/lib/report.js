@@ -6,14 +6,15 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // NPL 수익 판정 스탬프와 기준
 function stamp(a) {
   if (!a.npl) return '';
-  const cls = a.npl.verdict === '부적합' ? 'bad' : 'good';
-  return `<div class="stamp ${cls}" title="예상 NPL 수익 ${esc(an.eok(a.npl.profit))}"><b>${esc(a.npl.verdict)}</b><span>NPL 예상수익 ${esc(an.eok(a.npl.profit))}</span></div>`;
+  const n = a.npl, cls = n.verdict === '부적합' ? 'bad' : 'good';
+  const line = n.buy ? `추천 매입가 ${an.eok(n.buy)} 이하` : '추천 매입가 없음';
+  return `<div class="stamp ${cls}" title="배당 여유 ${esc(an.eok(n.room))}"><b>${esc(n.verdict)}</b><span>${esc(line)}</span></div>`;
 }
 function nplBasis(a) {
   if (!a.npl) return '';
-  const n = a.npl;
-  const items = n.items.map(x => `<li>을구 ${x.no}번 ${esc(x.who)}: 예상 배당 ${esc(an.eok(x.paid))} − 매입가 ${esc(an.eok(x.buy))} − 이전비용 ${esc(an.eok(x.fee))} = <b>${esc(an.eok(x.profit))}</b>${x.altProfit != null ? ` (가족 임차인 배척 시 ${esc(an.eok(x.altProfit))})` : ''}</li>`).join('');
-  return `<div class="nplbox"><p><b>NPL 수익 판정: <span class="${n.verdict === '부적합' ? 'vbad' : 'vgood'}">${esc(n.verdict)}</span></b> (예상수익 ${esc(an.eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(an.eok(n.altProfit))}` : ''})</p><ul>${items}</ul><p class="sub">기준: 개인 근저당 채권을 예상 배당액의 ${Math.round(n.buyRate * 100)}%에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(a.sim.basis)} ${esc(an.eok(a.sim.salePrice))} 기준 배당표 값입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
+  const n = a.npl, eok = an.eok, min = eok(n.minProfit);
+  const items = n.items.map(x => `<li>을구 ${x.no}번 ${esc(x.who)}: 예상 배당 ${esc(eok(x.paid))} − 이전비용 ${esc(eok(x.fee))} − 최소 수익 ${esc(min)} = ${x.buy ? `<b>추천 매입가 ${esc(eok(x.buy))}</b> (이 값에 사면 수익 ${esc(eok(x.profit))})` : '<b>추천 매입가 없음</b> (0원에 사도 ' + esc(min) + '이 남지 않음)'}${x.altRoom != null ? ` · 가족 임차인 배척 시 ${x.altBuy ? '추천 매입가 ' + esc(eok(x.altBuy)) : '추천 매입가 없음'}` : ''}</li>`).join('');
+  return `<div class="nplbox"><p><b>NPL 수익 판정: <span class="${n.verdict === '부적합' ? 'vbad' : 'vgood'}">${esc(n.verdict)}</span></b> (${n.buy ? `추천 매입가 ${esc(eok(n.buy))} 이하, 배당 여유 ${esc(eok(n.room))}` : `배당 여유 ${esc(eok(n.room))}`})</p><ul>${items}</ul><p class="sub">추천 매입가는 예상 배당에서 근저당 이전비용(채권최고액의 0.24% 등록면허세·교육세 + 법무사 등 30만원)을 빼고, 최소 수익 ${esc(min)}이 남도록 정한 최대 매입가입니다(10만원 단위 내림). 이보다 싸게 사면 그만큼 수익이 늘어납니다. 판정은 배당 여유(예상 배당 − 이전비용)로 합니다: ${esc(min)} 미만이면 추천 매입가가 없어 부적합, ${esc(min)}~2,000만원 적합, 2,000만원 이상 적극추천(매입가 협상 여지가 큼). 배당은 ${esc(a.sim.basis)} ${esc(eok(a.sim.salePrice))} 기준 배당표 값입니다.</p></div>`;
 }
 
 // 실거래가 (최근 N년) + 타입(전용면적) 선택
