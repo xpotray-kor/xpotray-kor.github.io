@@ -5,13 +5,15 @@ const path = require('path');
 const { SpeedAuction } = require('./lib/speedauction');
 const { parseRegistry } = require('./lib/registry');
 const { analyze } = require('./lib/analyze');
-const { getTrades } = require('./lib/molit');
+const { getTrades, recent } = require('./lib/molit');
 const { render } = require('./lib/report');
 
 (async () => {
   const args = process.argv.slice(2);
   const outIdx = args.indexOf('--out');
   const out = outIdx >= 0 ? args.splice(outIdx, 2)[1] : null;
+  const trIdx = args.indexOf('--trades');
+  const tradesFile = trIdx >= 0 ? args.splice(trIdx, 2)[1] : null; // 미리 받아 둔 실거래 JSON {source, years, rows}
   const [year, no, court, obj] = args;
   if (!year || !no) { console.error('사용법: node run.js <연도> <사건번호> [법원코드] [물건번호] [--out 파일]'); process.exit(1); }
   const sa = new SpeedAuction({ id: process.env.SPEEDAUCTION_ID, pw: process.env.SPEEDAUCTION_PW });
@@ -27,7 +29,7 @@ const { render } = require('./lib/report');
     const detail = await sa.detail(target.court, target.year, target.no, target.obj);
     const pdfs = await sa.registryPdfs(detail.docs);
     const comps = await sa.comparables(detail.compLinks).catch(() => []);
-    const tradeHistory = await getTrades(sa, detail).catch(() => null);
+    const tradeHistory = tradesFile ? (t => ({ ...t, rows: recent(t.rows, t.years || 3) }))(JSON.parse(fs.readFileSync(tradesFile, 'utf8'))) : await getTrades(sa, detail).catch(() => null);
     const registries = [];
     for (const p of pdfs) registries.push({ label: p.label, parsed: await parseRegistry(p.buf) });
     const a = analyze({ detail, registries, listing: target, comps, tradeHistory });

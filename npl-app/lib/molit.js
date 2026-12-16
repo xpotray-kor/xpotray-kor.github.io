@@ -1,5 +1,7 @@
 // 국토교통부 아파트 매매 실거래가 (공공데이터포털 오픈API)
-// 인증키가 .env 의 MOLIT_API_KEY 에 있으면 국토부에서 직접 가져오고, 없으면 스피드옥션 실거래내역을 씁니다.
+// 1) .env 의 MOLIT_API_KEY 가 있으면 공공데이터포털 API
+// 2) 없으면 국토부 실거래가 공개시스템(rt.molit.go.kr) 화면에서 단지 거래내역을 읽음
+// 3) 둘 다 안 되면 스피드옥션 실거래내역
 const URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev';
 
 const tag = (xml, name) => { const m = xml.match(new RegExp(`<${name}>([^<]*)</${name}>`)); return m ? m[1].trim() : ''; };
@@ -56,6 +58,61 @@ function recent(trades, years = 3, today = new Date()) {
   return trades.filter(t => t.date >= c).sort((a, b) => b.date.localeCompare(a.date));
 }
 
+// 국토부 실거래가 공개시스템 GIS 화면: 시도·시군구·읍면동을 고르고 단지를 찾아 연도별 거래표를 읽음
+const RT = 'https://rt.molit.go.kr/pt/gis/gis.do';
+async function fetchRtSite(page, { pnu, name, years = 3, today = new Date() }) {
+  const loc = fromPnu(pnu);
+  if (!loc) return null;
+  const sido = pnu.slice(0, 2), emd = pnu.slice(0, 8) + '00';
+  const pick = async (sel, value) => {
+    await page.waitForFunction(([s, v]) => { const e = document.querySelector(s); return e && [...e.options].some(o => o.value === v); }, [sel, value], { timeout: 15000 });
+    await page.selectOption(sel, value);
+  };
+  await page.goto(RT, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await pick('#srhSidoCodeS', sido);
+  await pick('#srhSignguCodeS', loc.lawd);
+  await pick('#srhEmdCodeS', emd);
+  await page.fill('#srhBldgNmI', (name || '').replace(/아파트$/, ''));
+  await page.evaluate(() => fnDanjiList());
+  // 지번이 같은 단지를 고름 (이름이 달라도 지번으로 찾음)
+  await page.waitForTimeout(2500);
+  const clickDanji = () => page.evaluate(jibun => {
+    const re = new RegExp('\\s' + jibun.replace('-', '\\-') + '(\\s|$)');
+    for (const a of document.querySelectorAll('a.link')) {
+      const box = a.closest('li, div');
+      if (box && re.test(box.innerText) && a.innerText.trim()) { a.click(); return a.innerText.trim(); }
+    }
+    return null;
+  }, loc.jibun);
+  let hit = await clickDanji();
+  if (!hit && name) { await page.fill('#srhBldgNmI', ''); await page.evaluate(() => fnDanjiList()); await page.waitForTimeout(2500); hit = await clickDanji(); }
+  if (!hit) return null;
+  await page.waitForSelector('#dtlYearS', { timeout: 15000 });
+  const out = [];
+  const y0 = today.getFullYear();
+  for (let y = y0; y >= y0 - years; y--) {
+    await pick('#dtlYearS', String(y));
+    await page.waitForTimeout(2500);
+    const rows = await page.evaluate(year => {
+      const res = [];
+      for (const t of document.querySelectorAll('table')) {
+        const cap = (t.innerText || '').match(/^(\d{2})월 거래내역/);
+        if (!cap) continue;
+        for (const tr of t.rows) {
+          const c = [...tr.cells].map(x => x.innerText.trim());
+          if (c.length >= 10 && /^\d+(\.\d+)?$/.test(c[0])) res.push({ year, mon: cap[1], day: c[1], area: c[0], cancel: c[2], price: c[5], floor: c[7] });
+        }
+      }
+      return res;
+    }, String(y));
+    for (const r of rows) {
+      if (r.cancel === 'Y') continue; // 해제된 거래 제외
+      out.push({ date: `${r.year}-${r.mon}-${r.day.padStart(2, '0')}`, area: Number(r.area), floor: r.floor, price: Number(r.price.replace(/[^\d]/g, '')) * 10000 });
+    }
+  }
+  return out;
+}
+
 // PC 분석기·CLI에서 공통으로 쓰는 진입점
 async function getTrades(sa, detail, { key = process.env.MOLIT_API_KEY, years = 3 } = {}) {
   const pnu = ((detail.liveLink || '').match(/pnucode=(\d{19})/) || [])[1];
@@ -65,8 +122,16 @@ async function getTrades(sa, detail, { key = process.env.MOLIT_API_KEY, years = 
       if (rows) return { source: '국토교통부 실거래가 공개 API', rows: recent(rows, years), years };
     } catch (e) { console.error(e.message); }
   }
+  if (pnu) {
+    const page = await sa.newPage();
+    try {
+      const name = ((detail.address || '').match(/([가-힣A-Za-z0-9]+(?:아파트)?)\s+\d+동/) || [])[1];
+      const rows = await fetchRtSite(page, { pnu, name, years });
+      if (rows && rows.length) return { source: '국토교통부 실거래가 공개시스템', rows: recent(rows, years), years };
+    } catch (e) { console.error('국토부 실거래가 공개시스템:', e.message); } finally { await page.close(); }
+  }
   const rows = await sa.tradeHistory(detail.liveLink).catch(() => []);
   return { source: '국토교통부 신고 자료 (스피드옥션 실거래내역)', rows: recent(rows, years), years };
 }
 
-module.exports = { fetchMolit, getTrades, recent, fromPnu, months };
+module.exports = { fetchMolit, fetchRtSite, getTrades, recent, fromPnu, months };

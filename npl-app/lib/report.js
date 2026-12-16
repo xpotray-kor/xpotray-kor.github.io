@@ -28,7 +28,7 @@ function tradeSection(a) {
 <form class="calc" onsubmit="return false"><label for="tradeType">타입</label><select id="tradeType"><option value="">전체 · ${th.rows.length}건</option>${types.map(opt).join('')}</select></form>
 <div class="key" id="tradeSum"></div>
 <div class="scroll" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>계약일</th><th>전용면적</th><th>층</th><th>거래금액</th></tr></thead><tbody id="tradeBody"></tbody></table></div>
-<p class="sub">출처: ${esc(th.source)}.${/API/.test(th.source) ? ' 해제된 거래는 뺐습니다.' : ''} 신고 후 2달쯤 지나야 반영됩니다.</p>
+<p class="sub">출처: ${esc(th.source)}.${/API|공개시스템/.test(th.source) ? ' 해제된 거래는 뺐습니다.' : ''} 신고 후 2달쯤 지나야 반영됩니다.</p>
 <script>(function(){var D=${data};
 function eok(n){var e=Math.floor(n/1e8),m=Math.round(n%1e8/1e4);return (e?e+'억'+(m?' ':''):'')+(m?m.toLocaleString('ko-KR')+'만':'')+'원'}
 function draw(){var v=document.getElementById('tradeType').value,R=D.filter(function(r){return !v||String(r[1])===v});
