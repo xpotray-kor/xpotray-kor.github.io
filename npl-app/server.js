@@ -156,6 +156,11 @@ const server = http.createServer(async (req, res) => {
     // 다른 기기(휴대폰)에서 들어오면 PIN 확인
     const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
     // 외부 주소·QR 은 이 PC에서만 (홈페이지 검색 화면이 이 PC의 분석기에 물어볼 때 포함)
+    if (url.pathname === '/tunnel-log') {
+      if (fromOutside(req)) return send(403, errorPage('이 화면은 분석기가 켜진 PC에서만 열 수 있습니다.'));
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(`외부 주소: ${publicUrl || '(없음)'}\n\n` + tunnelLog.join('\n'));
+    }
     if (url.pathname === '/phone' || url.pathname === '/public-url') {
       if (fromOutside(req)) return send(403, errorPage('이 화면은 분석기가 켜진 PC에서만 열 수 있습니다.'));
       if (url.pathname === '/phone') return send(200, await phonePage());
@@ -225,6 +230,23 @@ server.listen(PORT, HOST, () => {
 // 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
 let tunnel = null;
 let publicUrl = '';
+let tunnelLog = [];
+// 주소가 실제로 인터넷 DNS에 올라왔는지 확인 (휴대폰에서 '사이트에 연결할 수 없음' 방지). 최대 90초
+async function waitDns(url, proc) {
+  const dns = require('dns').promises;
+  const r = new dns.Resolver(); r.setServers(['1.1.1.1', '8.8.8.8']);
+  const host = new URL(url).hostname;
+  for (let i = 0; i < 18; i++) {
+    if (proc.exitCode !== null) return false;
+    try { if ((await r.resolve4(host)).length) return true; }
+    catch (e) {
+      // 공용 DNS(1.1.1.1)에 못 묻는 환경이면 PC 기본 DNS로 확인
+      if (!/ENOTFOUND|ENODATA/.test(e.code || '')) { try { await dns.lookup(host); return true; } catch (e2) { /* 아직 없음 */ } }
+    }
+    await new Promise(res => setTimeout(res, 5000));
+  }
+  return false;
+}
 // 순서: 1) http2(일반 TCP) 2) quic. 주소를 받은 뒤 실제 연결("Registered tunnel connection")이 될 때만 주소를 알림
 function startTunnel(attempt = 1) {
   const exe = ['cloudflared.exe', 'cloudflared'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f)) || 'cloudflared';
@@ -232,10 +254,11 @@ function startTunnel(attempt = 1) {
   const protocol = attempt % 2 === 1 ? 'http2' : 'quic';
   tunnel = spawn(exe, ['tunnel', '--no-autoupdate', '--protocol', protocol, '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true, cwd: __dirname });
   const me = tunnel;
-  let url = '', ready = false;
+  let url = '', ready = false, checking = false;
   const log = [];
+  tunnelLog = log;
   const announce = () => {
-    ready = true; publicUrl = url;
+    ready = true; publicUrl = url; tunnelLog = log;
     console.log('\n========================================');
     console.log(' 밖에서(LTE) 접속할 외부 주소 (PIN 필요):');
     console.log(' ' + url);
@@ -248,7 +271,7 @@ function startTunnel(attempt = 1) {
     log.push(...t.split(/\r?\n/).filter(Boolean)); if (log.length > 60) log.splice(0, log.length - 60);
     const m = t.match(/https:\/\/(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/);
     if (m && !url) url = m[0];
-    if (url && !ready && /Registered tunnel connection/i.test(t)) announce();
+    if (url && !ready && !checking && /Registered tunnel connection/i.test(t)) { checking = true; waitDns(url, me).then(ok => { if (me !== tunnel) return; if (ok) announce(); else { log.push('DNS 등록 안 됨: ' + url); console.log('외부 주소가 인터넷에 등록되지 않았습니다. 새 주소로 다시 만듭니다.'); me.kill(); } }); }
   };
   me.stdout.on('data', scan); me.stderr.on('data', scan);
   // 40초 안에 실제 연결이 안 되면 다른 방식으로 다시
@@ -258,7 +281,7 @@ function startTunnel(attempt = 1) {
     console.log(`외부 주소 연결이 되지 않습니다 (${protocol} 방식). 마지막 메시지:`);
     for (const l of log.slice(-5)) console.log('  ' + l.replace(/^\S+Z\s+/, ''));
     me.kill();
-  }, Number(process.env.TUNNEL_WAIT_MS || 40000));
+  }, Number(process.env.TUNNEL_WAIT_MS || 150000));
   me.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared.exe 실행 실패): ' + e.message));
   me.on('exit', code => {
     clearTimeout(guard);
