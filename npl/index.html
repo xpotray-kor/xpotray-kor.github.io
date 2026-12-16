@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="경매사건번호를 입력하면 NPL을 분석해 주는 앱의 검색 화면(테스트)입니다.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>NPL 분석기 · 사건 검색</title>
+<style>
+:root{
+ --bg:#f6f7f5;--surface:#fff;--fg:#1c2421;--muted:#5d6b66;--line:#dde3e0;
+ --accent:#1f6f5c;--accent-ink:#fff;--accent-soft:#e3f1ec;--bad:#a23a3a;
+ --f-body:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+ --f-num:ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+ --bg:#121715;--surface:#1a211e;--fg:#e4ebe8;--muted:#9aa8a3;--line:#2c3632;
+ --accent:#5cc4a6;--accent-ink:#0d1a16;--accent-soft:#183a31;--bad:#ef8c8c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.6;}
+.wrap{max-width:560px;margin:0 auto;padding:12vh max(16px,env(safe-area-inset-left,0px)) 56px}
+.eyebrow{font-size:.8rem;letter-spacing:.06em;color:var(--accent);font-weight:600;margin:0 0 6px}
+h1{font-size:1.75rem;line-height:1.3;margin:0}
+.lede{color:var(--muted);margin:8px 0 24px}
+form{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+label.cap{font-size:.85rem;font-weight:600;color:var(--muted)}
+.case{display:flex;align-items:stretch;gap:8px}
+.case select,.case input{font:inherit;font-family:var(--f-num);font-size:1.05rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;min-height:48px}
+.case select{flex:0 0 auto;width:7.5em}
+.case .fixed{display:flex;align-items:center;padding:0 4px;font-weight:700;font-size:1.05rem;white-space:nowrap}
+.case input{flex:1 1 auto;min-width:0;width:0}
+.case select:focus,.case input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button:hover{filter:brightness(1.08)}
+.err{color:var(--bad);font-size:.88rem;min-height:1.4em;margin:0}
+.result{margin-top:18px;background:var(--accent-soft);border-radius:12px;padding:16px;display:none}
+.result.show{display:block}
+.result b{font-family:var(--f-num);font-size:1.2rem}
+.result p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="eyebrow">NPL 자동 분석기 · 테스트</p>
+  <h1>경매사건 검색</h1>
+  <p class="lede">사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
+
+  <form id="searchForm" novalidate>
+    <label class="cap" for="caseNo">경매사건번호</label>
+    <div class="case">
+      <select id="year" aria-label="사건 연도"></select>
+      <span class="fixed" aria-hidden="true">타경</span>
+      <input id="caseNo" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="예: 12345" aria-describedby="err">
+    </div>
+    <p class="err" id="err" role="alert"></p>
+    <button type="submit">검색</button>
+  </form>
+
+  <section class="result" id="result" aria-live="polite">
+    <b id="resultCase"></b>
+    <p>검색 요청을 받았습니다. NPL 분석 기능은 다음 단계에서 연결됩니다.</p>
+  </section>
+</main>
+<script>
+(function(){
+  var yearSel = document.getElementById('year');
+  var input = document.getElementById('caseNo');
+  var err = document.getElementById('err');
+  var thisYear = new Date().getFullYear();
+  for (var y = thisYear; y >= 2000; y--) {
+    var o = document.createElement('option');
+    o.value = o.textContent = y;
+    yearSel.appendChild(o);
+  }
+  input.addEventListener('input', function(){
+    input.value = input.value.replace(/\D/g, '');
+    err.textContent = '';
+  });
+  document.getElementById('searchForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var no = input.value.trim();
+    if (!no) { err.textContent = '사건번호를 입력해 주세요.'; input.focus(); return; }
+    var caseId = yearSel.value + '타경' + Number(no);
+    document.getElementById('resultCase').textContent = caseId;
+    document.getElementById('result').classList.add('show');
+  });
+})();
+</script>
+</body>
+</html>
