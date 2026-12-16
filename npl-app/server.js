@@ -47,9 +47,10 @@ async function runReport(court, year, no, obj) {
     const listing = list.find(x => x.court === court && x.obj === obj && x.year === year && x.no === no);
     const detail = await c.detail(court, year, no, obj);
     const pdfs = await c.registryPdfs(detail.docs);
+    const comps = await c.comparables(detail.compLinks).catch(() => []);
     const registries = [];
     for (const p of pdfs) registries.push({ label: p.label, parsed: await parseRegistry(p.buf) });
-    return render(analyze({ detail, registries, listing }), { back: '/' });
+    return render(analyze({ detail, registries, listing, comps }), { back: "/" });
   }));
   cache.set(key, html);
   return html;

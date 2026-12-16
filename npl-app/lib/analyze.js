@@ -1,5 +1,6 @@
 // 권리분석: 스피드옥션 상세 + 등기부 해석 → 개인근저당 목록과 주요사항(특이사항)
 const { rule: smallRule } = require('./smalltenant');
+const { predict } = require('./predict');
 const won = n => (n == null ? '-' : n.toLocaleString('ko-KR') + '원');
 const eok = n => {
   if (n == null) return '-';
@@ -13,7 +14,7 @@ const none = s => !s || /해당\s*사항\s*없음|^없음$|^-$/.test(s.replace(/
 
 function table(sec, idx = 0) { return (sec && sec.tables[idx]) || []; }
 
-function analyze({ detail, registries, listing }) {
+function analyze({ detail, registries, listing, comps = [] }) {
   const info = detail.info || {};
   const S = detail.sections || {};
   const notes = []; // {level:'private'|'normal', text}
@@ -107,22 +108,32 @@ function analyze({ detail, registries, listing }) {
 
   // 배당 시뮬레이션 (최저가 낙찰 가정, 경매비용·당해세 제외)
   const addr = (listing && listing.address) || detail.address || '';
-  const sim = simulate({ price: minPrice || appraisal, mortgages, tenants: tenantList, address: addr });
-  const simNoFamily = tenantList.some(t => t.family && t.small) ? simulate({ price: minPrice || appraisal, mortgages, tenants: tenantList, address: addr, excludeFamily: true }) : null;
+  // 낙찰가 예측
+  const areaM2 = Number(((info['건물면적'] || info['토지면적'] || '').match(/([\d.]+)㎡/) || [])[1] || 0);
+  const tradeTable = ((S['실거래가 정보'] || {}).tables || [])[0] || [];
+  const trades = tradeTable.slice(1).map(r => ({ area: Number((r[1] || '').replace(/[^\d.]/g, '')), date: new Date((r[2] || '').replace('.', '-') + '-' + String(r[3] || '01').padStart(2, '0')), floor: r[4], price: Number((r[5] || '').replace(/[^\d]/g, '')) })).filter(t => t.price);
+  const pred = predict({ info, schedule, comps, trades, use: info['용도'], areaM2 });
+  // 경매 집행비용 추정 (감정료·송달료·신문공고료·수수료 등, 대략치)
+  const cost = Math.round((2000000 + (appraisal || 0) * 0.003) / 1e4) * 1e4;
+  const simPrice = pred ? pred.point : (minPrice || appraisal);
+  const pool = Math.max(0, simPrice - cost);
+  const sim = simulate({ price: pool, mortgages, tenants: tenantList, address: addr });
+  sim.salePrice = simPrice; sim.cost = cost; sim.basis = pred ? '예측 낙찰가' : '최저가';
+  const simNoFamily = tenantList.some(t => t.family && t.small) ? simulate({ price: pool, mortgages, tenants: tenantList, address: addr, excludeFamily: true }) : null;
   for (const pm of privateMortgages) {
     const who = pm.people.map(p => p.name).join(', ');
     const tag = `을구 ${pm.no}번 ${who}`;
     const got = sim.rows.find(r => r.key === 'm' + pm.no);
     if (!got) continue;
-    let text = `${tag}: 최저가(${eok(sim.price)}) 낙찰 가정 예상 배당 ${eok(got.paid)} (채권최고액 ${eok(pm.maxAmount)} 기준, 경매비용·당해세 제외)`;
+    let text = `${tag}: ${sim.basis} ${eok(sim.salePrice)}에 낙찰되면 예상 배당 ${eok(got.paid)}, 손실 ${eok((pm.maxAmount || 0) - got.paid)} (채권최고액 ${eok(pm.maxAmount)} 기준, 경매비용 약 ${eok(sim.cost)} 차감, 당해세 제외)`;
     // 손실이 시작되는 낙찰가: 앞 순위 배당 합계 + 자기 채권
     const before = sim.rows.slice(0, sim.rows.indexOf(got)).reduce((a, r) => a + r.claim, 0);
-    text += `. 낙찰가가 ${eok(before + (pm.maxAmount || 0))} 아래로 내려가면 배당이 줄기 시작합니다`;
+    text += `. 낙찰가가 ${eok(before + (pm.maxAmount || 0) + sim.cost)} 아래로 내려가면 배당이 줄기 시작합니다`;
     if (simNoFamily) {
       const alt = simNoFamily.rows.find(r => r.key === 'm' + pm.no);
       const altBefore = simNoFamily.rows.slice(0, simNoFamily.rows.indexOf(alt)).reduce((a, r) => a + r.claim, 0);
       const fam = tenantList.filter(t => t.family && t.small).map(t => t.name).join(', ');
-      text += ` (가족 임차인 ${fam}의 최우선변제가 배척되면 이 기준은 ${eok(altBefore + (pm.maxAmount || 0))}입니다)`;
+      text += `. 가족 임차인 ${fam}의 최우선변제가 배척되면 배당은 ${eok(alt.paid)}까지 늘어나고, 손실이 시작되는 낙찰가는 ${eok(altBefore + (pm.maxAmount || 0) + sim.cost)}입니다`;
     }
     add('private', text + '.');
   }
@@ -139,7 +150,7 @@ function analyze({ detail, registries, listing }) {
   }
 
   return {
-    sim, simNoFamily,
+    sim, simNoFamily, pred,
     caseNo: (detail.caseLine || '').match(/\d{4}\s*타경\s*\d+/)?.[0].replace(/\s/g, '') || '',
     caseKind: (detail.caseLine || '').match(/\((임의|강제)\)/)?.[1] || '',
     dept: (detail.caseLine || '').replace(/^.*?\)\s*/, ''),
