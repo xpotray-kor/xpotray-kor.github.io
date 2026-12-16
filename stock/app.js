@@ -329,7 +329,11 @@
   function renderJournal() {
     const all = (state.live && state.live.journal) || [];
     const rows = all.filter(j => state.jf === "all" || j.code === state.jf).slice(-150).reverse();
-    if (!rows.length) return;
+    if (!rows.length) {
+      const who = state.jf === "all" ? "" : state.jf === "005930" ? "삼성전자 " : "SK하이닉스 ";
+      $("journal-body").innerHTML = `<tr><td colspan="6" class="muted">아직 기록된 ${who}신호가 없습니다. 장중에 신호가 뜨면 1분 안에 여기 기록됩니다.</td></tr>`;
+      return;
+    }
     const KIND = { buy: "매수", sell: "매도", stop: "손절" };
     $("journal-body").innerHTML = rows.map(j => `<tr>
       <td class="num">${j.at.slice(5).replace("-", "/")}</td><td>${j.name}</td>
