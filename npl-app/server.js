@@ -10,7 +10,6 @@ const { getTrades } = require('./lib/molit');
 const { render } = require('./lib/report');
 
 const PORT = Number(process.env.PORT || 7777);
-const HOST = '127.0.0.1';
 
 // .env 읽기 (SPEEDAUCTION_ID, SPEEDAUCTION_PW)
 const envFile = path.join(__dirname, '.env');
@@ -20,6 +19,18 @@ if (fs.existsSync(envFile)) {
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
 }
+// 휴대폰 접속: .env 에 ACCESS_PIN 이 있으면 같은 네트워크(와이파이·Tailscale)의 다른 기기도 접속 가능, PIN 입력 필수
+const PIN = (process.env.ACCESS_PIN || '').trim();
+const HOST = PIN ? '0.0.0.0' : '127.0.0.1';
+const crypto = require('crypto');
+const os = require('os');
+// 쿠키 값: 이 PC에만 저장된 무작위 비밀값 + PIN 으로 만든 값 (PIN을 바꾸면 다시 입력)
+const secretFile = path.join(__dirname, '.session-secret');
+if (PIN && !fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'));
+const TOKEN = PIN ? crypto.createHash('sha256').update(fs.readFileSync(secretFile, 'utf8') + ':' + PIN).digest('hex') : '';
+const fails = new Map(); // ip → {n, until}
+const isLocal = ip => /^(::1|127\.|::ffff:127\.)/.test(ip || '');
+const hasToken = req => (req.headers.cookie || '').split(/;\s*/).includes('npl=' + TOKEN);
 
 let sa = null;
 const client = () => (sa ||= new SpeedAuction({ id: process.env.SPEEDAUCTION_ID, pw: process.env.SPEEDAUCTION_PW }));
@@ -108,6 +119,12 @@ function loadingPage(params) {
 </script>`);
 }
 
+const pinPage = (err = '', next = '/') => shell('NPL 분석기 · PIN', `
+<h1>PIN 입력</h1><p>PC의 NPL 분석기에 접속하려면 .env 에 정한 접속 PIN을 입력하세요. 한 번 맞히면 이 기기에서는 30일 동안 다시 묻지 않습니다.</p>
+<form action="/login" method="post"><input type="hidden" name="next" value="${esc(next)}">
+  <div class="case"><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="접속 PIN" required autofocus></div>
+  <p class="err" role="alert">${esc(err)}</p><button type="submit">들어가기</button></form>`);
+
 const errorPage = (m) => shell('오류', `<h1>분석하지 못했습니다</h1><p class="err">${esc(m)}</p><p><a href="/">다시 검색</a></p>`);
 
 const server = http.createServer(async (req, res) => {
@@ -115,6 +132,25 @@ const server = http.createServer(async (req, res) => {
   const q = url.searchParams;
   const send = (code, html) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html); };
   try {
+    // 다른 기기(휴대폰)에서 들어오면 PIN 확인
+    const ip = req.socket.remoteAddress;
+    if (!isLocal(ip) && url.pathname !== '/health') {
+      if (url.pathname === '/login' && req.method === 'POST') {
+        const f = fails.get(ip) || { n: 0, until: 0 };
+        if (f.until > Date.now()) return send(429, pinPage('입력 실패가 많아 10분 동안 잠겼습니다.'));
+        let body = ''; for await (const c of req) { body += c; if (body.length > 1000) break; }
+        const pin = new URLSearchParams(body).get('pin') || '';
+        const next = new URLSearchParams(body).get('next') || '/';
+        if (pin && crypto.timingSafeEqual(Buffer.from(crypto.createHash('sha256').update(pin).digest('hex')), Buffer.from(crypto.createHash('sha256').update(PIN).digest('hex')))) {
+          fails.delete(ip);
+          res.writeHead(303, { 'Set-Cookie': `npl=${TOKEN}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`, Location: next.startsWith('/') ? next : '/' });
+          return res.end();
+        }
+        f.n++; if (f.n >= 10) { f.n = 0; f.until = Date.now() + 600000; } fails.set(ip, f);
+        return send(401, pinPage('PIN이 맞지 않습니다.', next));
+      }
+      if (!hasToken(req)) return send(401, pinPage('', url.pathname + url.search));
+    }
     if (url.pathname === '/' || url.pathname === '/index.html') return send(200, searchPage());
     if (url.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); return res.end('ok'); }
     const year = (q.get('year') || '').trim();
@@ -141,6 +177,11 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`NPL 분석기 실행 중: http://localhost:${PORT}`);
+  if (PIN) {
+    const ips = Object.values(os.networkInterfaces()).flat().filter(n => n && n.family === 'IPv4' && !n.internal).map(n => n.address);
+    console.log('휴대폰에서 접속할 주소 (PIN 필요):');
+    for (const a of ips) console.log(`  http://${a}:${PORT}` + (a.startsWith('100.') ? '   ← Tailscale (밖에서도 접속)' : '   ← 같은 와이파이'));
+  } else console.log('휴대폰에서 쓰려면 .env 에 ACCESS_PIN=숫자 를 넣고 다시 실행하세요.');
   if (!process.env.SPEEDAUCTION_ID || !process.env.SPEEDAUCTION_PW) console.log('주의: .env 파일에 SPEEDAUCTION_ID / SPEEDAUCTION_PW 를 넣어 주세요.');
 });
 process.on('SIGINT', async () => { if (sa) await sa.close().catch(() => {}); process.exit(0); });

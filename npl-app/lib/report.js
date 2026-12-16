@@ -145,7 +145,7 @@ section.head{position:relative;padding-right:150px}
 .stamp{position:absolute;top:0;right:0;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .stamp.bad{color:#d0021b}.stamp.good{color:#1f4e9c}
-@media (max-width:560px){section.head{padding-right:0;padding-top:76px}.stamp b{font-size:22px}}
+@media (max-width:560px){section.head{padding-right:0;padding-top:76px}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
 .pm header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}

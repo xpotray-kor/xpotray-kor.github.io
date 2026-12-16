@@ -34,6 +34,8 @@ button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;
 button:hover{filter:brightness(1.08)}
 .err{color:var(--bad);font-size:.88rem;min-height:1.4em;margin:0}
 .hint{margin-top:16px;color:var(--muted);font-size:.9rem}
+details.hint summary{cursor:pointer;font-weight:600;color:var(--fg);min-height:44px;display:flex;align-items:center}
+details.hint button{padding:0 18px}
 </style>
 </head>
 <body>
@@ -54,13 +56,32 @@ button:hover{filter:brightness(1.08)}
   </form>
 
   <p class="hint">검색을 누르면 PC에서 켜 둔 NPL 분석기로 넘어가 권리분석 페이지가 열립니다. 분석기가 꺼져 있으면 페이지가 열리지 않으니 먼저 <b>start.bat</b>을 실행해 주세요.</p>
+  <details class="hint" id="addrBox">
+    <summary>분석기 주소 (휴대폰에서 쓸 때)</summary>
+    <p>휴대폰에서는 start.bat 검은 창에 나오는 주소(예: http://192.168.0.10:7777)를 넣고 저장하세요. 이 기기에만 저장됩니다.</p>
+    <div class="case"><input id="addr" inputmode="url" autocomplete="off" spellcheck="false" aria-label="분석기 주소" placeholder="http://localhost:7777"></div>
+    <p><button type="button" id="addrSave">저장</button> <span id="addrMsg" role="status"></span></p>
+  </details>
 </main>
 <script>
 (function(){
   var yearSel = document.getElementById('year');
   var input = document.getElementById('caseNo');
   var err = document.getElementById('err');
-  var ANALYZER = 'http://localhost:7777';
+  var DEFAULT = 'http://localhost:7777';
+  var addr = document.getElementById('addr'), addrMsg = document.getElementById('addrMsg');
+  var saved = ''; try { saved = localStorage.getItem('nplAnalyzer') || ''; } catch (e) {}
+  var ANALYZER = saved || DEFAULT;
+  addr.value = saved;
+  if (saved) document.getElementById('addrBox').open = false;
+  document.getElementById('addrSave').addEventListener('click', function(){
+    var v = addr.value.trim().replace(/\/+$/, '');
+    if (v && !/^https?:\/\//.test(v)) v = 'http://' + v;
+    if (v && !/^https?:\/\/[^\s/]+(:\d+)?$/.test(v)) { addrMsg.textContent = '주소 형식이 맞지 않습니다. 예: http://192.168.0.10:7777'; return; }
+    try { v ? localStorage.setItem('nplAnalyzer', v) : localStorage.removeItem('nplAnalyzer'); } catch (e) {}
+    ANALYZER = v || DEFAULT; addr.value = v;
+    addrMsg.textContent = '저장했습니다: ' + ANALYZER;
+  });
   var thisYear = new Date().getFullYear();
   for (var y = thisYear; y >= 2000; y--) {
     var o = document.createElement('option');
