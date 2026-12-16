@@ -21,6 +21,10 @@ function basisHtml(n, saleText, eok, esc) {
     : `<p><b>판정: <span class="${vcls(n.verdict)}">${esc(n.verdict)}</span></b> (예상수익 ${esc(eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(eok(n.altProfit))}` : ''})</p>`;
   return `<div id="nplBox" class="nplbox">${head}<div class="scroll"><table class="npltab"><thead><tr><th>배당순위</th><th>근저당</th><th>근저당권자</th><th>채권최고액</th><th>예상 배당 <small>(회수율)</small></th><th>매입가</th><th>이전비용</th><th>예상수익</th><th>판정</th><th>손실 시작 낙찰가</th></tr></thead><tbody>${rows}</tbody></table></div><p class="sub">기준: 각 개인 근저당 채권을 예상 배당액의 ${Math.round(n.buyRate * 100)}%에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 손실 시작 낙찰가는 이 근저당이 채권최고액을 다 받지 못하기 시작하는 매각가입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
 }
+function buyListHtml(n, eok, esc) {
+  const own = n.items.filter(x => x.private !== false);
+  return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)}</span><b>${esc(eok(x.buy))}</b><small>예상 배당 ${esc(eok(x.paid))}</small></li>`).join('')}</ul>`;
+}
 function cardNplHtml(n, no, eok, esc) {
   const x = n.items.find(i => i.no === no);
   if (!x) return '';
@@ -43,13 +47,14 @@ ${an.nplCalc.toString()}
 ${stampHtml.toString()}
 ${basisHtml.toString()}
 ${cardNplHtml.toString()}
+${buyListHtml.toString()}
 const BASE = ${JSON.stringify(base).replace(/</g, '\\u003c')}, SALE = ${JSON.stringify(saleTextOf(a)).replace(/</g, '\\u003c')};
 const rate = document.getElementById('nplRate');
 function redraw() {
   const r = Number(rate.value);
   if (!(r > 0 && r <= 100)) return;
   const n = nplCalc(BASE, r / 100);
-  document.getElementById('nplBuy').textContent = eok(n.items.filter(x => x.private !== false).reduce((t, x) => t + x.buy, 0));
+  document.getElementById('nplBuyList').outerHTML = buyListHtml(n, eok, esc);
   for (const x of n.items) { const el = document.getElementById('pmNpl' + x.no); if (el) el.outerHTML = cardNplHtml(n, x.no, eok, esc); }
   document.getElementById('nplStamp').outerHTML = stampHtml(n, eok, esc);
   const box = document.getElementById('nplBox'); if (box) box.outerHTML = basisHtml(n, SALE, eok, esc);
@@ -182,7 +187,7 @@ h2{font-size:20px;margin:0 0 12px}
 .memo li{color:var(--red)}
 .memo li.p{font-weight:800}
 .memo .empty{color:var(--mute)}
-.key .buy{border-color:#1f4e9c}.key .buy span{color:#1f4e9c;font-weight:700}.key .buy small{display:block;color:var(--mute);font-size:12px;margin-top:2px}.key .buy input{width:4.2em;font:inherit;font-weight:700;color:#1f4e9c;border:1px solid #1f4e9c;border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}
+.buyband{margin-top:10px;border:1px solid #1f4e9c;border-radius:10px;padding:12px 14px}.bbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:6px}.bbhead b{color:#1f4e9c}.bbhead label{font-size:14px}.bbhead small{color:var(--mute);font-size:12px}.buyband input{width:4.2em;font:inherit;font-weight:700;color:#1f4e9c;border:1px solid #1f4e9c;border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}#nplBuyList{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}#nplBuyList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;background:var(--soft);border-radius:8px}#nplBuyList .who{font-size:14px;width:100%}#nplBuyList b{font-size:22px}#nplBuyList small{color:var(--mute);font-size:13px}
 .memo h3.mh{font-size:16px;margin:16px 0 8px;color:var(--ink)}.memo h3.mh:first-of-type{margin-top:4px}
 .nplbox{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}.nplbox p{margin:0 0 6px}.nplbox ul{margin:0 0 6px}.nplbox li{color:var(--ink)}
 .vbad{color:#d0021b}.vgood{color:#1f4e9c}
@@ -225,8 +230,8 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
     <div><span>감정가</span><b>${esc(eok(a.appraisal))}</b></div>
     <div><span>최저가${a.minPct ? ' (' + esc(a.minPct) + '%)' : ''}</span><b>${esc(eok(a.minPrice))}</b></div>
     <div><span>예상 낙찰가</span><b>${a.pred ? esc(eok(a.pred.point)) + ' · ' + esc(a.pred.expectRound) : '-'}</b></div>
-    ${a.npl ? `<div class="buy"><span>NPL 예상 매입가</span><b id="nplBuy">${esc(eok(a.npl.items.filter(x => x.private).reduce((t, x) => t + x.buy, 0)))}</b><small>${a.npl.count > 1 ? `개인 근저당 ${a.npl.count}건 합계 · ` : ''}예상 배당 ${esc(eok(a.npl.items.filter(x => x.private).reduce((t, x) => t + x.paid, 0)))} 기준</small><small><label>매입 비율 <input id="nplRate" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(a.npl.buyRate * 100)}" aria-label="매입 비율(%)">%</label></small></div>` : ''}
   </div>
+  ${a.npl ? `<div class="buyband"><div class="bbhead"><b>NPL 예상 매입가</b><label>매입 비율 <input id="nplRate" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(a.npl.buyRate * 100)}" aria-label="매입 비율(%)">%</label><small>예상 배당 × 매입 비율</small></div>${buyListHtml(a.npl, eok, esc)}</div>` : ''}
 </section>
 
 
