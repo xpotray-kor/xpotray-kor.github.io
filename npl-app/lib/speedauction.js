@@ -113,6 +113,11 @@ class SpeedAuction {
           const m = a.getAttribute('onclick').match(/'(\/pop\/open\/!\/view\/document\?[^']+)'/);
           if (m && !res.docs.find(d => d.url === m[1])) res.docs.push({ label: t, url: m[1].replace(/&amp;/g, '&') });
         }
+        res.compLinks = {};
+        for (const a of document.querySelectorAll('a[onclick*="usa/end_list"]')) {
+          const m = a.getAttribute('onclick').match(/'(\/pop\/open\/!\/usa\/end_list\?t=(\d+)[^']+)'/);
+          if (m) res.compLinks[m[2]] = m[1].replace(/&amp;/g, '&');
+        }
         return res;
       });
       data.token = token;
@@ -140,6 +145,38 @@ class SpeedAuction {
       } finally { await p.close(); }
     }
     return out;
+  }
+
+  // 비교 사례: t=03 해당번지(같은 단지) 경매사례, t=02 인근 매각물건
+  async comparables(links) {
+    await this.login();
+    const out = [];
+    for (const [t, scope] of [['03', 'same'], ['02', 'near']]) {
+      if (!links || !links[t]) continue;
+      const p = await this.newPage();
+      try {
+        await p.goto(BASE + links[t], { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await p.waitForTimeout(1500);
+        const rows = await p.$$eval('table tr', trs => trs.map(tr => [...tr.children].map(c => c.innerText.replace(/\s+/g, ' ').trim())));
+        for (const r of rows) {
+          if (r.length < 7 || !/^\d{4}-\d+/.test(r[1])) continue;
+          const nums = (r[4].replace(/,/g, '').match(/\d+/g) || []).map(Number);
+          const sold = /매각\s*([\d,]+)/.exec(r[4]);
+          out.push({
+            scope, caseNo: r[1].split(' ')[0], address: r[2], use: r[3],
+            appraisal: nums[0] || 0, minPrice: nums[1] || 0, price: sold ? Number(sold[1].replace(/,/g, '')) : 0,
+            date: (r[5].match(/\d{4}-\d{2}-\d{2}/) || [''])[0], bidders: Number((r[5].match(/입찰\s*(\d+)명/) || [])[1] || 0),
+            result: r[6].split(' ')[0], fails: Number((r[6].match(/(\d+)회/) || [])[1] || 0),
+            pyeong: Number((r[2].match(/\[([\d.]+)평형\]/) || [])[1] || 0),
+            area: Number((r[2].match(/전용\s*([\d.]+)평/) || [])[1] || 0),
+            flags: (r[2].match(/\[([^\]]*(?:임차|재매각|지분|중복|공동)[^\]]*)\]/) || [])[1] || '',
+          });
+        }
+      } finally { await p.close(); }
+    }
+    // 같은 사건이 두 목록에 다 있으면 하나만
+    const seen = new Set();
+    return out.filter(c => { const k = c.caseNo + c.address; if (seen.has(k)) return false; seen.add(k); return true; });
   }
 
   async close() { if (this.browser) await this.browser.close(); this.browser = this.ctx = null; this.loggedIn = false; }

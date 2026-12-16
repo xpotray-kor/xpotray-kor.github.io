@@ -28,7 +28,12 @@ function render(a, opts = {}) {
   }).join('');
 
   const sched = a.schedule.map(s => `<tr><td>${esc(s.round)}</td><td>${esc(s.date)}</td><td class="n">${esc(won(s.min))}</td><td>${esc(s.result || '진행 예정')}</td></tr>`).join('');
-  const tenants = a.tenantRows.length ? a.tenantRows.map(t => `<tr><td>${esc(t[2])}</td><td>${esc(t[1])}</td><td>${esc(t[3])}</td><td class="n">${esc(t[4])}</td><td>${esc(t[6])}</td></tr>`).join('') : '';
+  const tenants = a.tenantRows.length ? a.tenantRows.map(t => `<tr${t.family ? ' class="fam"' : ''}><td>${esc(t.name)}${t.family ? ' <b class="tag">가족</b>' : ''}</td><td>${esc([t.move && '전입 ' + t.move, t.fixed && '확정 ' + t.fixed, t.claim && '배당요구 ' + t.claim].filter(Boolean).join(' · '))}</td><td class="n">${esc(eok(t.deposit))}${t.rent ? ' / 월 ' + esc(eok(t.rent)) : ''}</td><td>${t.opposable ? '<b class="red">있음</b>' : '없음'}</td><td>${(() => { const tot = a.sim && a.sim.smallPaid ? a.sim.smallPaid.get(t) || 0 : 0; return t.small ? '해당 · ' + esc(eok(t.priority)) + (tot > t.priority ? ' (후순위 담보 대비 총 ' + esc(eok(tot)) + ')' : '') : '아님'; })()}</td></tr>`).join('') : '';
+  const simRows = (a.sim && a.sim.rows.length) ? a.sim.rows.map(r => {
+    const alt = a.simNoFamily && a.simNoFamily.rows.find(x => x.key === r.key);
+    const isP = r.key.startsWith('m') && a.privateMortgages.some(p => 'm' + p.no === r.key);
+    return `<tr class="${isP ? 'prow' : ''}"><td>${esc(r.order)}</td><td>${esc(r.name)}</td><td class="n">${esc(eok(r.claim))}</td><td class="n">${esc(eok(r.paid))}</td>${a.simNoFamily ? `<td class="n">${alt ? esc(eok(alt.paid)) : '배척'}</td>` : ''}</tr>`;
+  }).join('') : '';
 
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -72,20 +77,20 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white
 th{font-size:13px;color:var(--mute);font-weight:700}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.prow td{color:var(--red);font-weight:800}
-td.red{color:var(--red)}td.base{font-weight:800}
-.foot{color:var(--mute);font-size:13px}
+td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px solid var(--red);border-radius:4px;padding:0 4px}td.base{font-weight:800}
+.basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.foot{color:var(--mute);font-size:13px}
 @media(max-width:600px){table{font-size:13px}}
 </style></head><body><main>
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
 <section>
   <p class="meta">${esc(a.court)} ${esc(a.dept)}${a.caseKind ? ' · ' + esc(a.caseKind) + '경매' : ''}</p>
   <h1>${esc(a.caseNo)}</h1>
-  <p class="meta">${esc(a.address)} · ${esc(a.info['용도'] || '')}</p>
+  <p class="meta">${esc(a.address)} · ${esc(a.info['용도'] || '')} · 다음 매각기일 ${esc(a.next ? a.next.date : '-')}</p>
   <div class="key">
     <div class="slab"><span>개인 근저당</span><b>${a.privateMortgages.length}건 · ${esc(eok(a.privateMortgages.reduce((s, m) => s + (m.maxAmount || 0), 0)))}</b></div>
     <div><span>감정가</span><b>${esc(eok(a.appraisal))}</b></div>
     <div><span>최저가${a.minPct ? ' (' + esc(a.minPct) + '%)' : ''}</span><b>${esc(eok(a.minPrice))}</b></div>
-    <div><span>다음 매각기일</span><b>${esc(a.next ? a.next.date : '-')}</b></div>
+    <div><span>예상 낙찰가</span><b>${a.pred ? esc(eok(a.pred.point)) + ' · ' + esc(a.pred.expectRound) : '-'}</b></div>
   </div>
 </section>
 
@@ -105,7 +110,19 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
   <div class="scroll"><table><thead><tr><th>구분</th><th>성립일자</th><th>권리</th><th>권리자</th><th>금액</th><th>상태</th></tr></thead><tbody>${regRows}</tbody></table></div>
 </section>
 
-${tenants ? `<section><h2>임차인</h2><div class="scroll"><table><thead><tr><th>임차인</th><th>성립일자</th><th>권리</th><th>보증금</th><th>대항</th></tr></thead><tbody>${tenants}</tbody></table></div></section>` : ''}
+${tenants ? `<section><h2>임차인 분석</h2><div class="scroll"><table><thead><tr><th>임차인</th><th>전입·확정·배당요구</th><th>보증금</th><th>대항력</th><th>소액임차인</th></tr></thead><tbody>${tenants}</tbody></table></div>${a.tenantRows[0] && a.tenantRows[0].rule ? `<p class="sub">소액임차인 기준: 최선순위 담보 ${esc(a.tenantRows[0].base || '없음')} → ${esc(a.tenantRows[0].rule.from)} 시행 기준, ${esc(a.tenantRows[0].rule.region)}. 지역 구분은 주소로 추정한 값입니다.</p>` : ''}</section>` : ''}
+
+${a.pred ? `<section><h2>낙찰가 예측</h2>
+  <div class="key"><div class="slab"><span>예상 낙찰가</span><b>${esc(eok(a.pred.point))}</b></div><div><span>예상 범위</span><b>${esc(eok(a.pred.low))} ~ ${esc(eok(a.pred.high))}</b></div><div><span>예상 매각 회차</span><b>${esc(a.pred.expectRound)} (최저 ${esc(eok(a.pred.expectRoundMin))})</b></div><div><span>감정가 대비</span><b>${a.pred.appraisal ? Math.round(a.pred.point / a.pred.appraisal * 100) : '-'}%</b></div></div>
+  <ul class="basis">
+    ${a.pred.byRate ? `<li>경매 사례: 최근 2년 매각된 비슷한 물건 ${a.pred.used.length}건의 가중 평균 매각가율 ${(a.pred.rate * 100).toFixed(1)}% × 감정가 = ${esc(eok(a.pred.byRate))} (같은 단지·비슷한 평형·최근 사례에 가중치)</li>` : ''}
+    ${a.pred.byMarket ? `<li>실거래 시세: 같은 단지 비슷한 면적 최근 1년 매매 ${a.pred.similarTrades.length}건 평균 ${esc(eok(a.pred.market))} × 경매 할인 ${Math.round(a.pred.discount * 100)}% = ${esc(eok(a.pred.byMarket))}</li>` : ''}
+    <li>두 값을 평균해 예상 낙찰가로 잡았습니다. 유찰 저감률은 사례로 보아 ${Math.round(a.pred.step * 100)}%로 보고, 최저가가 예상 낙찰가 아래로 내려오는 ${esc(a.pred.expectRound)}에 매각될 것으로 봅니다.</li>
+  </ul>
+  ${a.pred.used.length ? `<div class="scroll"><table><thead><tr><th>사건</th><th>구분</th><th>평형</th><th>매각일</th><th>감정가</th><th>매각가</th><th>매각가율</th><th>입찰</th></tr></thead><tbody>${a.pred.used.slice(0, 10).map(c => `<tr><td>${esc(c.caseNo)}</td><td>${c.scope === 'same' ? '같은 단지' : '인근'}</td><td>${esc(c.pyeong || '')}</td><td>${esc(c.date)}</td><td class="n">${esc(eok(c.appraisal))}</td><td class="n">${esc(eok(c.price))}</td><td class="n">${Math.round(c.rate * 100)}%</td><td class="n">${c.bidders || ''}명</td></tr>`).join('')}</tbody></table></div>` : ''}
+</section>` : ''}
+
+${simRows ? `<section><h2>배당표 (${esc(a.sim.basis)} ${esc(eok(a.sim.salePrice))} 기준)</h2><div class="scroll"><table><thead><tr><th>순서</th><th>권리자</th><th>청구(최고액)</th><th>배당액</th>${a.simNoFamily ? '<th>가족 임차인 배척 시</th>' : ''}</tr></thead><tbody><tr><td>경매 집행비용 (추정)</td><td>법원</td><td class="n">${esc(eok(a.sim.cost))}</td><td class="n">${esc(eok(a.sim.cost))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.sim.cost))}</td>` : ''}</tr>${simRows}<tr><td>남는 돈 (가압류·소유자 등)</td><td></td><td></td><td class="n">${esc(eok(a.sim.left))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.simNoFamily.left))}</td>` : ''}</tr></tbody></table></div><p class="sub">근저당은 채권최고액을 청구액으로 넣었고, 당해세·임금채권 같은 다른 우선 채권은 등기부에 없어 빼고 계산했습니다. 실제 배당은 채권계산서 금액과 법원 배당표에 따릅니다.</p></section>` : ''}
 
 <section>
   <h2>기일 내역</h2>

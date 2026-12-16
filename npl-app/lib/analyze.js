@@ -1,7 +1,10 @@
 // 권리분석: 스피드옥션 상세 + 등기부 해석 → 개인근저당 목록과 주요사항(특이사항)
+const { rule: smallRule } = require('./smalltenant');
+const { predict } = require('./predict');
 const won = n => (n == null ? '-' : n.toLocaleString('ko-KR') + '원');
 const eok = n => {
   if (n == null) return '-';
+  if (!n) return '0원';
   const e = Math.floor(n / 1e8), m = Math.round((n % 1e8) / 1e4);
   return (e ? e + '억' : '') + (m ? (e ? ' ' : '') + m.toLocaleString('ko-KR') + '만' : '') + '원' || '0원';
 };
@@ -11,7 +14,7 @@ const none = s => !s || /해당\s*사항\s*없음|^없음$|^-$/.test(s.replace(/
 
 function table(sec, idx = 0) { return (sec && sec.tables[idx]) || []; }
 
-function analyze({ detail, registries, listing }) {
+function analyze({ detail, registries, listing, comps = [] }) {
   const info = detail.info || {};
   const S = detail.sections || {};
   const notes = []; // {level:'private'|'normal', text}
@@ -83,9 +86,11 @@ function analyze({ detail, registries, listing }) {
     if (/주의사항/.test(r[0]) && !none(r[1])) for (const line of r[1].split(/\s*(?=\d+\.\s)|\s*(?=※)/).map(s => s.trim()).filter(Boolean)) add('normal', `명세서 주의사항: ${line.replace(/으\s+로/g, '으로')}`);
   }
   for (const r of regRows) if (/인수/.test(r.status) && !privateMortgages.some(p => r.gubun === '을' + p.no)) add('normal', `${r.gubun} ${r.kind} ${r.holder} ${r.amount}: 매수인 인수 권리`);
-  const tenants = table(S['임차인현황'], 1).length ? table(S['임차인현황'], 1) : table(S['임차인현황']);
-  const tenantRows = tenants.filter(r => r.length >= 7 && /^\d+$/.test(r[0]));
-  for (const t of tenantRows) if (/^(O|○|있음|유)$/.test((t[6] || '').trim())) add('normal', `대항력 있는 임차인 ${t[2]} (보증금 ${t[4] || '미상'}): 배당받지 못한 보증금을 매수인이 떠안을 수 있습니다.`);
+  const { tenants: tenantList, tenantNotes } = analyzeTenants({ S, info, mortgages, baseDate, address: (listing && listing.address) || detail.address || '', startDate, minPrice, appraisal });
+  // 임차인 쟁점(가족 임차인 등)은 일반 특이사항 맨 앞에
+  { const tn = tenantNotes.filter(n => n.level === 'normal').sort((x, y) => /가족/.test(y.text) - /가족/.test(x.text));
+    const at = notes.findIndex(x => x.level === 'normal'); notes.splice(at < 0 ? notes.length : at, 0, ...tn); }
+  const tenantRows = tenantList;
   for (const reg of registries) for (const g of reg.parsed.gap.filter(g => g.alive)) {
     if (/가처분/.test(g.purpose)) add('normal', `갑구 ${g.no}번 가처분 (${g.date}, ${g.who.map(w => w.name).join(', ')})`);
     if (/가등기/.test(g.purpose)) add('normal', `갑구 ${g.no}번 소유권이전청구권 가등기 (${g.date}, ${g.who.map(w => w.name).join(', ')})`);
@@ -101,7 +106,51 @@ function analyze({ detail, registries, listing }) {
   }
   if (fails >= 3) add('normal', `${fails}회 유찰되어 최저가가 감정가의 ${minPct || '?'}%까지 내려왔습니다.`);
 
+  // 배당 시뮬레이션 (최저가 낙찰 가정, 경매비용·당해세 제외)
+  const addr = (listing && listing.address) || detail.address || '';
+  // 낙찰가 예측
+  const areaM2 = Number(((info['건물면적'] || info['토지면적'] || '').match(/([\d.]+)㎡/) || [])[1] || 0);
+  const tradeTable = ((S['실거래가 정보'] || {}).tables || [])[0] || [];
+  const trades = tradeTable.slice(1).map(r => ({ area: Number((r[1] || '').replace(/[^\d.]/g, '')), date: new Date((r[2] || '').replace('.', '-') + '-' + String(r[3] || '01').padStart(2, '0')), floor: r[4], price: Number((r[5] || '').replace(/[^\d]/g, '')) })).filter(t => t.price);
+  const pred = predict({ info, schedule, comps, trades, use: info['용도'], areaM2 });
+  // 경매 집행비용 추정 (감정료·송달료·신문공고료·수수료 등, 대략치)
+  const cost = Math.round((2000000 + (appraisal || 0) * 0.003) / 1e4) * 1e4;
+  const simPrice = pred ? pred.point : (minPrice || appraisal);
+  const pool = Math.max(0, simPrice - cost);
+  const sim = simulate({ price: pool, mortgages, tenants: tenantList, address: addr });
+  sim.salePrice = simPrice; sim.cost = cost; sim.basis = pred ? '예측 낙찰가' : '최저가';
+  const simNoFamily = tenantList.some(t => t.family && t.small) ? simulate({ price: pool, mortgages, tenants: tenantList, address: addr, excludeFamily: true }) : null;
+  for (const pm of privateMortgages) {
+    const who = pm.people.map(p => p.name).join(', ');
+    const tag = `을구 ${pm.no}번 ${who}`;
+    const got = sim.rows.find(r => r.key === 'm' + pm.no);
+    if (!got) continue;
+    let text = `${tag}: ${sim.basis} ${eok(sim.salePrice)}에 낙찰되면 예상 배당 ${eok(got.paid)}, 손실 ${eok((pm.maxAmount || 0) - got.paid)} (채권최고액 ${eok(pm.maxAmount)} 기준, 경매비용 약 ${eok(sim.cost)} 차감, 당해세 제외)`;
+    // 손실이 시작되는 낙찰가: 앞 순위 배당 합계 + 자기 채권
+    const before = sim.rows.slice(0, sim.rows.indexOf(got)).reduce((a, r) => a + r.claim, 0);
+    text += `. 낙찰가가 ${eok(before + (pm.maxAmount || 0) + sim.cost)} 아래로 내려가면 배당이 줄기 시작합니다`;
+    if (simNoFamily) {
+      const alt = simNoFamily.rows.find(r => r.key === 'm' + pm.no);
+      const altBefore = simNoFamily.rows.slice(0, simNoFamily.rows.indexOf(alt)).reduce((a, r) => a + r.claim, 0);
+      const fam = tenantList.filter(t => t.family && t.small).map(t => t.name).join(', ');
+      text += `. 가족 임차인 ${fam}의 최우선변제가 배척되면 배당은 ${eok(alt.paid)}까지 늘어나고, 손실이 시작되는 낙찰가는 ${eok(altBefore + (pm.maxAmount || 0) + sim.cost)}입니다`;
+    }
+    add('private', text + '.');
+  }
+  for (const n of tenantNotes.filter(n => n.level === 'private')) add('private', n.text);
+  for (const pm of privateMortgages) for (const t of tenantList.filter(t => t.small)) {
+    const r = smallRule(pm.date, addr, t.kind);
+    if (!r) continue;
+    const vsThis = Math.min(t.deposit, r.pay);
+    if (vsThis > t.priority) add('private', `을구 ${pm.no}번 ${pm.people.map(p => p.name).join(', ')}: 이 근저당은 ${pm.date}(${r.from} 개정 이후)에 설정돼, 임차인 ${t.name}은 이 근저당보다 ${eok(vsThis)}까지 먼저 받습니다. 선순위 담보(${t.base}) 기준 ${eok(t.priority)}과의 차액 ${eok(vsThis - t.priority)}은 이 개인 근저당 몫에서 빠집니다.`);
+  }
+  if (privateMortgages.length && tenantList.some(t => t.small && !t.family)) {
+    const total = tenantList.filter(t => t.small).reduce((s, t) => s + t.priority, 0);
+    add('private', `소액임차인 최우선변제 약 ${eok(total)}이 개인 근저당보다 먼저 배당됩니다.`);
+  }
+
   return {
+    sim, simNoFamily, pred,
     caseNo: (detail.caseLine || '').match(/\d{4}\s*타경\s*\d+/)?.[0].replace(/\s/g, '') || '',
     caseKind: (detail.caseLine || '').match(/\((임의|강제)\)/)?.[1] || '',
     dept: (detail.caseLine || '').replace(/^.*?\)\s*/, ''),
@@ -117,3 +166,111 @@ function analyze({ detail, registries, listing }) {
 }
 
 module.exports = { analyze, won, eok };
+
+// ---- 임차인 분석 ----
+function parseTenantRow(r) {
+  const dates = {};
+  for (const [k, re] of [['move', /전입\s*([\d-]+)/], ['biz', /사업\s*([\d-]+)/], ['fixed', /확정\s*([\d-]+)/], ['claim', /배당\s*([\d-]+)/]]) {
+    const m = (r[1] || '').match(re); if (m) dates[k] = m[1];
+  }
+  const nums = (r[4] || '').replace(/,/g, '').match(/\d+(?=원)/g) || [];
+  return {
+    name: (r[2] || '').trim(), raw: r, kind: /상가|점포|사업/.test(r[3] || '') ? 'shop' : 'house', use: r[3] || '',
+    move: dates.move || dates.biz || '', fixed: dates.fixed || '', claim: dates.claim || '',
+    deposit: nums[0] ? Number(nums[0]) : 0, rent: nums[1] ? Number(nums[1]) : 0,
+    reported: /○|O|있음/.test(r[5] || ''), opposable: /^(O|○|있음|유)$/.test((r[6] || '').trim()), saNote: r[7] || '',
+  };
+}
+
+const FAMILY_RE = /(모자|모녀|부자|부녀|부부|형제|자매|남매|배우자|처|남편|아들|딸|자녀|부친|모친|어머니|아버지|며느리|사위|시모|시부|장모|장인|친척|인척|가족|동생|언니|오빠|누나|형)(관계|이|임|으로|$|\s|,|\))/;
+
+function analyzeTenants({ S, info, mortgages, baseDate, address, startDate, minPrice, appraisal }) {
+  const sec = S['임차인현황'];
+  const rows = sec ? sec.tables.flat() : [];
+  const remarks = rows.filter(r => r[0] === '비고').map(r => r.slice(1).join(' ')).join(' ');
+  const allText = Object.values(S).map(x => JSON.stringify(x.tables)).join(' ');
+  const firstSecured = mortgages.filter(m => m.alive).map(m => m.date).sort()[0] || baseDate || '';
+  const claimEnd = info['배당종기일'] || '';
+  const notes = [];
+  const tenants = rows.filter(r => r.length >= 7 && /^\d+$/.test(r[0])).map(parseTenantRow).map(t => {
+    const deposit = t.kind === 'shop' ? t.deposit + t.rent * 100 : t.deposit;
+    const r = smallRule(firstSecured, address, t.kind);
+    t.rule = r; t.base = firstSecured;
+    t.converted = t.kind === 'shop' ? deposit : null;
+    t.small = !!(r && deposit > 0 && deposit <= r.limit);
+    t.priority = t.small ? Math.min(t.deposit, r.pay) : 0;
+    // 가족관계: 비고/현황조사 글에서 임차인 이름 근처의 관계어
+    const near = [remarks, allText].join('\n').split(/[\n.\[\]"{}]/).filter(x => t.name && x.includes(t.name));
+    const fam = near.map(x => x.match(FAMILY_RE)).find(Boolean);
+    t.family = fam ? near.find(x => FAMILY_RE.test(x)).trim().slice(0, 80) : '';
+    t.lateFixed = t.fixed && startDate && (new Date(startDate) - new Date(t.fixed)) / 864e5 <= 180 && t.fixed <= startDate;
+    t.moveBeforeStart = t.move && startDate ? t.move < startDate : null;
+    t.claimOk = t.claim && claimEnd ? t.claim <= claimEnd : !!t.claim;
+    return t;
+  });
+
+  for (const t of tenants) {
+    const dep = eok(t.deposit) + (t.rent ? `(월 ${eok(t.rent)})` : '');
+    if (t.opposable) notes.push({ level: 'normal', text: `대항력 있는 임차인 ${t.name} (보증금 ${dep}): 배당받지 못한 보증금을 매수인이 떠안을 수 있습니다.` });
+    if (t.rule) {
+      const basis = `최선순위 담보 ${t.base || '없음'} 기준 ${t.rule.region} ${t.kind === 'shop' ? '상가' : '주택'} 소액임차인 범위 ${eok(t.rule.limit)} 이하, 최우선변제 ${eok(t.rule.pay)}`;
+      if (t.small) {
+        const cond = [];
+        if (t.moveBeforeStart === false) cond.push('전입이 경매개시결정 이후라 대상이 아님');
+        if (!t.claim) cond.push('배당요구 기록이 없음');
+        else if (!t.claimOk) cond.push('배당요구가 종기 이후임');
+        notes.push({ level: 'normal', text: `임차인 ${t.name}: 보증금 ${dep}${t.converted ? ' (환산보증금 ' + eok(t.converted) + ')' : ''}이라 소액임차인에 해당하고, 최선순위 담보보다 ${eok(t.priority)}까지 먼저 받습니다 (${basis}). 그 뒤 개정 기준 이후 설정된 후순위 담보와는 그 설정일 기준으로 다시 비교합니다${cond.length ? '. 다만 ' + cond.join(', ') : ''}.` });
+      } else if (t.deposit) {
+        notes.push({ level: 'normal', text: `임차인 ${t.name}: 보증금 ${dep}${t.converted ? ' (환산 ' + eok(t.converted) + ')' : ''}은 소액임차인 범위(${eok(t.rule.limit)})를 넘어 최우선변제 대상이 아닙니다 (${t.rule.region}, ${t.base || '현재'} 기준).` });
+      }
+      for (const n of t.rule.regionNotes) notes.push({ level: 'normal', text: `임차인 ${t.name}: ${n}.` });
+    }
+    if (t.family) {
+      notes.push({ level: 'normal', text: `임차인 ${t.name}은(는) 소유자·채무자의 가족입니다 ("${t.family}"). 가족 간 임대차는 실제 보증금 지급과 차임 지급이 없으면 가장임차인으로 보아 ${t.small ? '최우선변제가 부정될 수 있어, 소액임차인으로 인정되는지가 이 사건의 핵심 쟁점입니다' : '배당에서 배척될 수 있습니다'}. 보증금 이체 내역, 계약서 작성 시기, 실제 거주 여부를 확인해야 합니다.` });
+    }
+    if (t.lateFixed) notes.push({ level: 'normal', text: `임차인 ${t.name}: 확정일자(${t.fixed})가 경매개시결정(${startDate}) 직전에 받아져 배당을 노린 임대차인지 의심받을 수 있습니다.` });
+    if (t.family && t.small) notes.push({ level: 'private', text: `가족 임차인 ${t.name}의 최우선변제금은 근저당보다 먼저 배당되므로, 근저당권자(채권 매입자 포함)는 배당이의로 배척을 다퉈 볼 수 있습니다.` });
+  }
+  return { tenants, tenantNotes: notes };
+}
+
+// 최저가 기준 단순 배당: 담보권자마다 그 설정일 기준 최우선변제액을 먼저 떼고(매각가 1/2 한도),
+// 담보물권·확정일자 임차인을 날짜순으로 배당. 선순위 담보가 다 받은 뒤 후순위 담보와는 그 설정일 기준으로 다시 비교.
+function simulate({ price, mortgages, tenants, address, excludeFamily = false }) {
+  const rows = [];
+  let left = price || 0;
+  const half = Math.floor((price || 0) / 2);
+  const small = tenants.filter(t => t.deposit > 0 && !(excludeFamily && t.family) && t.moveBeforeStart !== false && t.claim);
+  const paidSmall = new Map(small.map(t => [t, 0]));
+  let smallTotal = 0;
+  const topUp = (date, label) => {
+    for (const t of small) {
+      const r = smallRule(date, address, t.kind);
+      const dep = t.kind === 'shop' ? t.deposit + t.rent * 100 : t.deposit;
+      if (!r || dep > r.limit) continue;
+      const target = Math.min(t.deposit, r.pay);
+      let add = Math.max(0, target - paidSmall.get(t));
+      add = Math.min(add, half - smallTotal, left);
+      if (add <= 0) continue;
+      paidSmall.set(t, paidSmall.get(t) + add); smallTotal += add; left -= add;
+      rows.push({ key: 't' + t.name + date, order: label, name: t.name, claim: add, paid: add, tenant: t.name });
+    }
+  };
+  const queue = [];
+  for (const m of mortgages.filter(m => m.alive)) queue.push({ key: 'm' + m.no, date: m.date, mortgage: true, order: `을${m.no} 근저당`, name: m.holders.map(h => h.name).join(', '), claim: m.maxAmount || 0 });
+  for (const t of tenants) {
+    if (excludeFamily && t.family) continue;
+    if (!t.fixed || !t.move || !t.claim) continue;
+    queue.push({ key: 'u' + t.name, date: [t.fixed, nextDay(t.move)].sort()[1], order: '확정일자 임차인', name: t.name, tenantRef: t });
+  }
+  queue.sort((a, b) => a.date.localeCompare(b.date));
+  let first = true;
+  for (const q of queue) {
+    if (q.mortgage) { topUp(q.date, first ? `최우선변제 (${q.date} 담보 기준)` : `최우선변제 추가 (${q.order} ${q.date} 기준)`); first = false; }
+    const claim = q.tenantRef ? Math.max(0, q.tenantRef.deposit - (paidSmall.get(q.tenantRef) || 0)) : q.claim;
+    const v = Math.max(0, Math.min(left, claim)); left -= v; rows.push({ ...q, claim, paid: v });
+  }
+  if (first) topUp(new Date().toISOString().slice(0, 10), '최우선변제 (담보 없음, 현재 기준)');
+  return { price, rows, left, smallPaid: paidSmall };
+}
+function nextDay(d) { const x = new Date(d); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10); }
