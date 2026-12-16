@@ -16,15 +16,36 @@ function basisHtml(n, saleText, eok, esc) {
   const own = n.items.filter(x => x.private !== false);
   const vcls = v => v === '부적합' ? 'vbad' : 'vgood';
   const pct = (x, y) => y ? Math.round(x / y * 100) + '%' : '-';
-  const rows = n.items.map(x => `<tr class="${x.private === false ? 'inst' : 'prow'}"><td>${x.rank != null ? x.rank + '순위' : ''}</td><td>을구 ${x.no}번</td><td>${esc(x.who)}</td><td class="n">${x.maxAmount != null ? esc(eok(x.maxAmount)) : ''}</td><td class="n">${esc(eok(x.paid))} <small>${pct(x.paid, x.maxAmount)}</small></td><td class="n">${esc(eok(x.buy))} <small>${Math.round(x.rate * 100)}%</small></td><td class="n">${esc(eok(x.fee))}</td><td class="n"><b>${esc(eok(x.profit))}</b>${x.altProfit != null && x.altProfit !== x.profit ? `<br><small>가족 임차인 배척 시 ${esc(eok(x.altProfit))}</small>` : ''}</td><td><b class="${vcls(x.verdict)}">${esc(x.verdict)}</b></td><td class="n">${x.breakEven != null ? esc(eok(x.breakEven)) : ''}</td></tr>`).join('');
+  const rows = n.items.map(x => `<tr class="${x.private === false ? 'inst' : 'prow'}"><td>${x.rank != null ? x.rank + '순위' : ''}</td><td>을구 ${x.no}번</td><td>${esc(x.who)}</td><td class="n">${x.maxAmount != null ? esc(eok(x.maxAmount)) : ''}</td><td class="n">${esc(eok(x.paid))} <small>${pct(x.paid, x.maxAmount)}</small></td><td class="n">${esc(eok(x.buy))} <small>${Math.round(x.rate * 100)}%</small></td><td class="n">${esc(eok(x.fee))}</td><td class="n"><b>${esc(eok(x.profit))}</b>${x.altProfit != null && x.altProfit !== x.profit ? `<br><small>가족 임차인 배척 시 ${esc(eok(x.altProfit))}</small>` : ''}</td><td><b class="${vcls(x.verdict)}">${esc(x.verdict)}</b>${x.full ? '<br><em class="fullb">채권 전액 회수 가능</em>' : ''}</td><td class="n">${x.breakEven != null ? esc(eok(x.breakEven)) : ''}</td></tr>`).join('');
   const head = own.length > 1
     ? `<p><b>근저당별 판정</b>: 개인 근저당 ${own.length}건 중 가장 나은 것은 <b>을구 ${n.best.no}번 (<span class="${vcls(n.best.verdict)}">${esc(n.best.verdict)}</span>, 예상수익 ${esc(eok(n.best.profit))})</b>. 모두 사면 합계 ${esc(eok(n.profit))}.</p>`
     : `<p><b>판정: <span class="${vcls(n.verdict)}">${esc(n.verdict)}</span></b> (예상수익 ${esc(eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(eok(n.altProfit))}` : ''})</p>`;
   return `<div id="nplBox" class="nplbox">${head}<div class="scroll"><table class="npltab"><thead><tr><th>배당순위</th><th>근저당</th><th>근저당권자</th><th>채권최고액</th><th>예상 배당 <small>(회수율)</small></th><th>매입가</th><th>이전비용</th><th>예상수익</th><th>판정</th><th>손실 시작 낙찰가</th></tr></thead><tbody>${rows}</tbody></table></div><p class="sub">기준: 각 개인 근저당 채권을 예상 배당액에 근저당별 매입 비율(표의 매입가 옆 %)을 곱한 값에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 손실 시작 낙찰가는 이 근저당이 채권최고액을 다 받지 못하기 시작하는 매각가입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
 }
+// 예상 배당이 채권최고액의 몇 %인지
+function ratioHtml(x, eok, esc) {
+  if (!x.maxAmount) return '';
+  const p = Math.min(100, Math.round(x.paid / x.maxAmount * 1000) / 10);
+  return `<span class="ratio">예상 배당은 채권최고액 ${esc(eok(x.maxAmount))}의 <b>${p}%</b> 회수 가능</span>`;
+}
 function buyListHtml(n, eok, esc) {
   const own = n.items.filter(x => x.private !== false);
-  return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)} <em id="nplV${x.no}" class="mini ${x.verdict === '부적합' ? 'bad' : 'good'}">${esc(x.verdict)} · ${esc(eok(x.profit))}</em></span><span class="fx">예상 배당 ${esc(eok(x.paid))} × 매입 비율 <input class="nplRate" data-no="${x.no}" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(x.rate * 100)}" aria-label="을구 ${x.no}번 매입 비율(%)">% = <b id="nplBuy${x.no}">${esc(eok(x.buy))}</b></span></li>`).join('')}</ul>`;
+  return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)} <em id="nplV${x.no}" class="mini ${x.verdict === '부적합' ? 'bad' : 'good'}">${esc(x.verdict)} · ${esc(eok(x.profit))}</em>${x.full ? '<em class="fullb">채권 전액 회수 가능</em>' : ''}</span><span class="fx">예상 배당 ${esc(eok(x.paid))} × 매입 비율 <input class="nplRate" data-no="${x.no}" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(x.rate * 100)}" aria-label="을구 ${x.no}번 매입 비율(%)">% = <b id="nplBuy${x.no}">${esc(eok(x.buy))}</b></span>${ratioHtml(x, eok, esc)}</li>`).join('')}</ul>`;
+}
+// 상단 큰 글씨: 예상 배당으로 채권최고액 전액을 받는 개인 근저당
+function fullHead(a) {
+  if (!a.npl) return '';
+  const full = a.npl.items.filter(x => x.private !== false && x.full);
+  if (!full.length) return '';
+  const which = a.npl.items.filter(x => x.private !== false).length > 1 ? ` <small>(${full.map(x => `을구 ${x.no}번`).join(', ')})</small>` : '';
+  // 만화식 폭발 말풍선: 타원 둘레를 따라 뾰족한 점을 번갈아 찍은 다각형
+  const N = 26, pts = [];
+  for (let i = 0; i < N * 2; i++) {
+    const t = (i / (N * 2)) * Math.PI * 2, out = i % 2 === 0;
+    const jit = out ? 1 + ((i * 37) % 7) / 40 : 0.84 + ((i * 53) % 5) / 60;
+    pts.push(`${(50 + Math.cos(t) * 48 * jit).toFixed(1)},${(50 + Math.sin(t) * 46 * jit).toFixed(1)}`);
+  }
+  return `<div class="fullhead"><svg viewBox="-4 -6 108 112" preserveAspectRatio="none" aria-hidden="true"><polygon points="${pts.join(' ')}"/></svg><span>채권 전액 회수 가능${which}</span></div>`;
 }
 const stamp = a => a.npl ? stampHtml(a.npl, an.eok, esc) : '';
 const saleTextOf = a => a.sim ? `${a.sim.basis} ${an.eok(a.sim.salePrice)}` : '';
@@ -42,6 +63,7 @@ ${an.nplCalc.toString()}
 ${stampHtml.toString()}
 ${basisHtml.toString()}
 ${buyListHtml.toString()}
+${ratioHtml.toString()}
 const BASE = ${JSON.stringify(base).replace(/</g, '\\u003c')}, SALE = ${JSON.stringify(saleTextOf(a)).replace(/</g, '\\u003c')};
 const inputs = [...document.querySelectorAll('.nplRate')];
 function redraw() {
@@ -104,7 +126,7 @@ function render(a, opts = {}) {
 
   const pm = a.privateMortgages.map(m => `
     <article class="pm">
-      <header><b>을구 ${esc(m.no)}번 근저당</b><span>${esc(m.date)} 설정${m.regLabel ? ' · ' + esc(m.regLabel) : ''}</span></header>
+      <header><b>을구 ${esc(m.no)}번 근저당${a.npl && a.npl.items.some(x => x.no === m.no && x.full) ? ' <em class="fullb">채권 전액 회수 가능</em>' : ''}</b><span>${esc(m.date)} 설정${m.regLabel ? ' · ' + esc(m.regLabel) : ''}</span></header>
       <p class="amt"><span>채권최고액</span><strong>${esc(eok(m.maxAmount))}</strong></p>
       ${m.people.map(p => `
       <dl>
@@ -205,7 +227,7 @@ section.head{position:relative}section.head>p,section.head>h1{padding-right:150p
 .stamps{position:absolute;top:0;right:0;display:flex;flex-direction:column;align-items:flex-end;gap:8px}.stamp{position:relative;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .stamp.bad{color:var(--red)}.stamp.good{color:var(--blue)}.stamp.sm{padding:6px 10px}.stamp.sm b{font-size:20px}.stamp.sm span{font-size:11px}
-.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
+.ratio{display:block;width:100%;font-size:13px;color:var(--mute);margin-top:2px}#nplBuyList .ratio b{color:var(--ink);font-size:inherit;margin:0}.ratio small{font-size:12px}.ratio em{font-style:normal;font-weight:700;margin-left:4px}.ratio em.ok{color:light-dark(#059669,#34d399)}.ratio em.mid{color:light-dark(#b45309,#fbbf24)}.ratio em.no{color:var(--red)}.fullhead{position:absolute;top:-6px;right:190px;padding:30px 52px;color:var(--red);font-size:24px;font-weight:800;letter-spacing:.04em;white-space:nowrap;transform:rotate(-3deg)}.fullhead svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.fullhead polygon{fill:light-dark(#fff5f5,#1d0f12);stroke:var(--red);stroke-width:1.2;stroke-linejoin:miter;vector-effect:non-scaling-stroke}.fullhead span{position:relative}.fullhead small{font-size:14px;font-weight:700}@media(max-width:900px){.fullhead{position:relative;top:0;right:auto;display:inline-block;margin:0 0 6px;font-size:20px;padding:24px 40px}}.fullb{font-style:normal;font-weight:800;font-size:12px;color:#fff;background:light-dark(#059669,#10b981);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap;vertical-align:1px}.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
 @media (max-width:560px){section.head{padding-top:76px}.stamps{flex-direction:row}section.head>p,section.head>h1{padding-right:0}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
@@ -231,6 +253,7 @@ td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px so
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
 <section class="head">
   ${stamp(a)}
+  ${fullHead(a)}
   <p class="meta">${esc(a.court)} ${esc(a.dept)}${a.caseKind ? ' · ' + esc(a.caseKind) + '경매' : ''}</p>
   <h1>${esc(a.caseNo)}</h1>
   <p class="meta">${esc(a.address)} · ${esc(a.info['용도'] || '')} · 다음 매각기일 ${esc(a.next ? a.next.date : '-')}</p>
