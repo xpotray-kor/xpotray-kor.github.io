@@ -33,10 +33,7 @@ label.cap{font-size:.85rem;font-weight:600;color:var(--muted)}
 button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 button:hover{filter:brightness(1.08)}
 .err{color:var(--bad);font-size:.88rem;min-height:1.4em;margin:0}
-.result{margin-top:18px;background:var(--accent-soft);border-radius:12px;padding:16px;display:none}
-.result.show{display:block}
-.result b{font-family:var(--f-num);font-size:1.2rem}
-.result p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+.hint{margin-top:16px;color:var(--muted);font-size:.9rem}
 </style>
 </head>
 <body>
@@ -56,16 +53,14 @@ button:hover{filter:brightness(1.08)}
     <button type="submit">검색</button>
   </form>
 
-  <section class="result" id="result" aria-live="polite">
-    <b id="resultCase"></b>
-    <p>검색 요청을 받았습니다. NPL 분석 기능은 다음 단계에서 연결됩니다.</p>
-  </section>
+  <p class="hint">검색을 누르면 PC에서 켜 둔 NPL 분석기로 넘어가 권리분석 페이지가 열립니다. 분석기가 꺼져 있으면 페이지가 열리지 않으니 먼저 <b>start.bat</b>을 실행해 주세요.</p>
 </main>
 <script>
 (function(){
   var yearSel = document.getElementById('year');
   var input = document.getElementById('caseNo');
   var err = document.getElementById('err');
+  var ANALYZER = 'http://localhost:7777';
   var thisYear = new Date().getFullYear();
   for (var y = thisYear; y >= 2000; y--) {
     var o = document.createElement('option');
@@ -80,9 +75,8 @@ button:hover{filter:brightness(1.08)}
     e.preventDefault();
     var no = input.value.trim();
     if (!no) { err.textContent = '사건번호를 입력해 주세요.'; input.focus(); return; }
-    var caseId = yearSel.value + '타경' + Number(no);
-    document.getElementById('resultCase').textContent = caseId;
-    document.getElementById('result').classList.add('show');
+    // 대표님 PC에서 돌고 있는 분석기(npl-app)로 넘어갑니다
+    location.href = ANALYZER + '/analyze?year=' + encodeURIComponent(yearSel.value) + '&no=' + encodeURIComponent(Number(no));
   });
 })();
 </script>
