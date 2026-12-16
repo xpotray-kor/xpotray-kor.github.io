@@ -113,23 +113,9 @@ async function fetchRtSite(page, { pnu, name, years = 3, today = new Date() }) {
   return out;
 }
 
-// PC 분석기·CLI에서 공통으로 쓰는 진입점
-async function getTrades(sa, detail, { key = process.env.MOLIT_API_KEY, years = 3 } = {}) {
-  const pnu = ((detail.liveLink || '').match(/pnucode=(\d{19})/) || [])[1];
-  if (key && pnu) {
-    try {
-      const rows = await fetchMolit({ key, pnu, years });
-      if (rows) return { source: '국토교통부 실거래가 공개 API', rows: recent(rows, years), years };
-    } catch (e) { console.error(e.message); }
-  }
-  if (pnu) {
-    const page = await sa.newPage();
-    try {
-      const name = ((detail.address || '').match(/([가-힣A-Za-z0-9]+(?:아파트)?)\s+\d+동/) || [])[1];
-      const rows = await fetchRtSite(page, { pnu, name, years });
-      if (rows && rows.length) return { source: '국토교통부 실거래가 공개시스템', rows: recent(rows, years), years };
-    } catch (e) { console.error('국토부 실거래가 공개시스템:', e.message); } finally { await page.close(); }
-  }
+// PC 분석기·CLI에서 공통으로 쓰는 진입점: 빠르게 스피드옥션 실거래내역(국토부 신고 자료)만 씀, 최근 2년
+// (국토부 API·공개시스템 읽기 함수는 남겨 두었지만 시간이 오래 걸려 기본으로는 쓰지 않음)
+async function getTrades(sa, detail, { years = 2 } = {}) {
   const rows = await sa.tradeHistory(detail.liveLink).catch(() => []);
   return { source: '국토교통부 신고 자료 (스피드옥션 실거래내역)', rows: recent(rows, years), years };
 }

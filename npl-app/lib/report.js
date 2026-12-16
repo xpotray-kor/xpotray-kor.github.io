@@ -24,7 +24,7 @@ function tradeSection(a) {
   const mine = types.find(t => a.areaM2 && Math.abs(t - a.areaM2) < 1);
   const opt = t => `<option value="${t}"${t === mine ? ' selected' : ''}>전용 ${t}㎡ (${(t / 3.3058).toFixed(1)}평)${t === mine ? ' · 이 물건' : ''} · ${th.rows.filter(r => r.area === t).length}건</option>`;
   const data = JSON.stringify(th.rows.map(r => [r.date, r.area, r.floor, r.price])).replace(/</g, '\\u003c');
-  return `<section id="trades"><h2>실거래가 (최근 ${th.years || 3}년)</h2>
+  return `<section id="trades"><h2>실거래가 (최근 ${th.years || 2}년)</h2>
 <form class="calc" onsubmit="return false"><label for="tradeType">타입</label><select id="tradeType"><option value="">전체 · ${th.rows.length}건</option>${types.map(opt).join('')}</select></form>
 <div class="key" id="tradeSum"></div>
 <div class="scroll" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>계약일</th><th>전용면적</th><th>층</th><th>거래금액</th></tr></thead><tbody id="tradeBody"></tbody></table></div>

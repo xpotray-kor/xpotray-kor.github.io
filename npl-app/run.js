@@ -29,7 +29,7 @@ const { render } = require('./lib/report');
     const detail = await sa.detail(target.court, target.year, target.no, target.obj);
     const pdfs = await sa.registryPdfs(detail.docs);
     const comps = await sa.comparables(detail.compLinks).catch(() => []);
-    const tradeHistory = tradesFile ? (t => ({ ...t, rows: recent(t.rows, t.years || 3) }))(JSON.parse(fs.readFileSync(tradesFile, 'utf8'))) : await getTrades(sa, detail).catch(() => null);
+    const tradeHistory = tradesFile ? (t => ({ ...t, rows: recent(t.rows, t.years || 2) }))(JSON.parse(fs.readFileSync(tradesFile, 'utf8'))) : await getTrades(sa, detail).catch(() => null);
     const registries = [];
     for (const p of pdfs) registries.push({ label: p.label, parsed: await parseRegistry(p.buf) });
     const a = analyze({ detail, registries, listing: target, comps, tradeHistory });
