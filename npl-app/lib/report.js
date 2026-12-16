@@ -41,7 +41,14 @@ function fullHead(a) {
   const full = a.npl.items.filter(x => x.private !== false && x.full);
   if (!full.length) return '';
   const which = a.npl.items.filter(x => x.private !== false).length > 1 ? ` <small>(${full.map(x => `을구 ${x.no}번`).join(', ')})</small>` : '';
-  return `<p class="fullhead">채권 전액 회수 가능${which}</p>`;
+  // 만화식 폭발 말풍선: 타원 둘레를 따라 뾰족한 점을 번갈아 찍은 다각형
+  const N = 26, pts = [];
+  for (let i = 0; i < N * 2; i++) {
+    const t = (i / (N * 2)) * Math.PI * 2, out = i % 2 === 0;
+    const jit = out ? 1 + ((i * 37) % 7) / 40 : 0.84 + ((i * 53) % 5) / 60;
+    pts.push(`${(50 + Math.cos(t) * 48 * jit).toFixed(1)},${(50 + Math.sin(t) * 46 * jit).toFixed(1)}`);
+  }
+  return `<div class="fullhead"><svg viewBox="-4 -6 108 112" preserveAspectRatio="none" aria-hidden="true"><polygon points="${pts.join(' ')}"/></svg><span>채권 전액 회수 가능${which}</span></div>`;
 }
 const stamp = a => a.npl ? stampHtml(a.npl, an.eok, esc) : '';
 const saleTextOf = a => a.sim ? `${a.sim.basis} ${an.eok(a.sim.salePrice)}` : '';
@@ -223,7 +230,7 @@ section.head{position:relative}section.head>p,section.head>h1{padding-right:150p
 .stamps{position:absolute;top:0;right:0;display:flex;flex-direction:column;align-items:flex-end;gap:8px}.stamp{position:relative;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .stamp.bad{color:var(--red)}.stamp.good{color:var(--blue)}.stamp.sm{padding:6px 10px}.stamp.sm b{font-size:20px}.stamp.sm span{font-size:11px}
-.ratio{display:block;width:100%;font-size:13px;color:var(--mute);margin-top:2px}#nplBuyList .ratio b{color:var(--ink);font-size:inherit;margin:0}.ratio em{font-style:normal;font-weight:700;margin-left:4px}.ratio em.ok{color:light-dark(#059669,#34d399)}.ratio em.mid{color:light-dark(#b45309,#fbbf24)}.ratio em.no{color:var(--red)}.fullhead{position:absolute;top:22px;right:200px;margin:0;color:var(--red);font-size:26px;font-weight:800;letter-spacing:.04em;white-space:nowrap}.fullhead small{font-size:15px;font-weight:700}@media(max-width:900px){.fullhead{position:static;margin:0 0 6px;font-size:22px}}.fullb{font-style:normal;font-weight:800;font-size:12px;color:#fff;background:light-dark(#059669,#10b981);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap;vertical-align:1px}.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
+.ratio{display:block;width:100%;font-size:13px;color:var(--mute);margin-top:2px}#nplBuyList .ratio b{color:var(--ink);font-size:inherit;margin:0}.ratio em{font-style:normal;font-weight:700;margin-left:4px}.ratio em.ok{color:light-dark(#059669,#34d399)}.ratio em.mid{color:light-dark(#b45309,#fbbf24)}.ratio em.no{color:var(--red)}.fullhead{position:absolute;top:-6px;right:190px;padding:30px 52px;color:var(--red);font-size:24px;font-weight:800;letter-spacing:.04em;white-space:nowrap;transform:rotate(-3deg)}.fullhead svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.fullhead polygon{fill:light-dark(#fff5f5,#1d0f12);stroke:var(--red);stroke-width:1.2;stroke-linejoin:miter;vector-effect:non-scaling-stroke}.fullhead span{position:relative}.fullhead small{font-size:14px;font-weight:700}@media(max-width:900px){.fullhead{position:relative;top:0;right:auto;display:inline-block;margin:0 0 6px;font-size:20px;padding:24px 40px}}.fullb{font-style:normal;font-weight:800;font-size:12px;color:#fff;background:light-dark(#059669,#10b981);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap;vertical-align:1px}.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
 @media (max-width:560px){section.head{padding-top:76px}.stamps{flex-direction:row}section.head>p,section.head>h1{padding-right:0}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
