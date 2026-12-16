@@ -28,7 +28,12 @@ function render(a, opts = {}) {
   }).join('');
 
   const sched = a.schedule.map(s => `<tr><td>${esc(s.round)}</td><td>${esc(s.date)}</td><td class="n">${esc(won(s.min))}</td><td>${esc(s.result || '진행 예정')}</td></tr>`).join('');
-  const tenants = a.tenantRows.length ? a.tenantRows.map(t => `<tr><td>${esc(t[2])}</td><td>${esc(t[1])}</td><td>${esc(t[3])}</td><td class="n">${esc(t[4])}</td><td>${esc(t[6])}</td></tr>`).join('') : '';
+  const tenants = a.tenantRows.length ? a.tenantRows.map(t => `<tr${t.family ? ' class="fam"' : ''}><td>${esc(t.name)}${t.family ? ' <b class="tag">가족</b>' : ''}</td><td>${esc([t.move && '전입 ' + t.move, t.fixed && '확정 ' + t.fixed, t.claim && '배당요구 ' + t.claim].filter(Boolean).join(' · '))}</td><td class="n">${esc(eok(t.deposit))}${t.rent ? ' / 월 ' + esc(eok(t.rent)) : ''}</td><td>${t.opposable ? '<b class="red">있음</b>' : '없음'}</td><td>${t.small ? '해당 · ' + esc(eok(t.priority)) : '아님'}</td></tr>`).join('') : '';
+  const simRows = (a.sim && a.sim.rows.length) ? a.sim.rows.map(r => {
+    const alt = a.simNoFamily && a.simNoFamily.rows.find(x => x.key === r.key);
+    const isP = r.key.startsWith('m') && a.privateMortgages.some(p => 'm' + p.no === r.key);
+    return `<tr class="${isP ? 'prow' : ''}"><td>${esc(r.order)}</td><td>${esc(r.name)}</td><td class="n">${esc(eok(r.claim))}</td><td class="n">${esc(eok(r.paid))}</td>${a.simNoFamily ? `<td class="n">${alt ? esc(eok(alt.paid)) : '배척'}</td>` : ''}</tr>`;
+  }).join('') : '';
 
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -72,7 +77,7 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white
 th{font-size:13px;color:var(--mute);font-weight:700}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.prow td{color:var(--red);font-weight:800}
-td.red{color:var(--red)}td.base{font-weight:800}
+td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px solid var(--red);border-radius:4px;padding:0 4px}td.base{font-weight:800}
 .foot{color:var(--mute);font-size:13px}
 @media(max-width:600px){table{font-size:13px}}
 </style></head><body><main>
@@ -105,7 +110,9 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
   <div class="scroll"><table><thead><tr><th>구분</th><th>성립일자</th><th>권리</th><th>권리자</th><th>금액</th><th>상태</th></tr></thead><tbody>${regRows}</tbody></table></div>
 </section>
 
-${tenants ? `<section><h2>임차인</h2><div class="scroll"><table><thead><tr><th>임차인</th><th>성립일자</th><th>권리</th><th>보증금</th><th>대항</th></tr></thead><tbody>${tenants}</tbody></table></div></section>` : ''}
+${tenants ? `<section><h2>임차인 분석</h2><div class="scroll"><table><thead><tr><th>임차인</th><th>전입·확정·배당요구</th><th>보증금</th><th>대항력</th><th>소액임차인</th></tr></thead><tbody>${tenants}</tbody></table></div>${a.tenantRows[0] && a.tenantRows[0].rule ? `<p class="sub">소액임차인 기준: 최선순위 담보 ${esc(a.tenantRows[0].base || '없음')} → ${esc(a.tenantRows[0].rule.from)} 시행 기준, ${esc(a.tenantRows[0].rule.region)}. 지역 구분은 주소로 추정한 값입니다.</p>` : ''}</section>` : ''}
+
+${simRows ? `<section><h2>배당 예상 (최저가 ${esc(eok(a.sim.price))} 낙찰 가정)</h2><div class="scroll"><table><thead><tr><th>순서</th><th>권리자</th><th>청구(최고액)</th><th>예상 배당</th>${a.simNoFamily ? '<th>가족 임차인 배척 시</th>' : ''}</tr></thead><tbody>${simRows}</tbody></table></div><p class="sub">경매비용, 당해세, 임금채권, 가압류 안분은 빼고 근저당 채권최고액을 그대로 넣은 단순 계산입니다.</p></section>` : ''}
 
 <section>
   <h2>기일 내역</h2>
