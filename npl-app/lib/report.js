@@ -136,10 +136,6 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
   </div>
 </section>
 
-<section class="memo">
-  <h2>주요사항</h2>
-  ${a.notes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">눈에 띄는 특이사항이 없습니다.</p>'}
-</section>
 
 <section>
   <h2>개인 근저당권자</h2>
@@ -154,6 +150,10 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
 
 ${tenants ? `<section><h2>임차인 분석</h2><div class="scroll"><table><thead><tr><th>임차인</th><th>전입·확정·배당요구</th><th>보증금</th><th>대항력</th><th>소액임차인</th></tr></thead><tbody>${tenants}</tbody></table></div>${a.tenantRows[0] && a.tenantRows[0].rule ? `<p class="sub">소액임차인 기준: 최선순위 담보 ${esc(a.tenantRows[0].base || '없음')} → ${esc(a.tenantRows[0].rule.from)} 시행 기준, ${esc(a.tenantRows[0].rule.region)}. 지역 구분은 주소로 추정한 값입니다.</p>` : ''}</section>` : ''}
 
+<section class="memo">
+  <h2>주요사항</h2>
+  ${a.notes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">눈에 띄는 특이사항이 없습니다.</p>'}
+</section>
 ${a.pred ? `<section><h2>낙찰가 예측</h2>
   <div class="key"><div class="slab"><span>예상 낙찰가</span><b>${esc(eok(a.pred.point))}</b></div><div><span>예상 범위</span><b>${esc(eok(a.pred.low))} ~ ${esc(eok(a.pred.high))}</b></div><div><span>예상 매각 회차</span><b>${esc(a.pred.expectRound)} (최저 ${esc(eok(a.pred.expectRoundMin))})</b></div><div><span>감정가 대비</span><b>${a.pred.appraisal ? Math.round(a.pred.point / a.pred.appraisal * 100) : '-'}%</b></div></div>
   <ul class="basis">
