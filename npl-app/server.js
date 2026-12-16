@@ -102,17 +102,26 @@ async function qrSvg(text) {
   try { return await require('qrcode').toString(text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }); }
   catch (e) { return ''; }
 }
+// Tailscale(100.x.x.x) 주소가 있으면 그것을 우선 사용 (고정 주소, 어디서든 접속)
+const tailscaleUrl = () => {
+  const ip = Object.values(os.networkInterfaces()).flat().find(n => n && n.family === 'IPv4' && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(n.address));
+  return ip ? `http://${ip.address}:${PORT}` : '';
+};
 async function phonePage() {
-  if (!publicUrl) return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
-<p>아직 외부 주소가 없습니다. ${PIN ? (/^(on|1|yes)$/i.test(process.env.PUBLIC_URL || '') ? '터널을 만드는 중이거나 실패했습니다. 검은 창 메시지를 확인하고 잠시 뒤 새로고침하세요.' : '.env 에 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.') : '.env 에 ACCESS_PIN(6자리 이상)과 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.'}</p>
-<p><a class="btn" href="/phone">새로고침</a></p><p><a href="/">검색으로 돌아가기</a></p>`);
-  const svg = await qrSvg(publicUrl);
+  const ts = PIN ? tailscaleUrl() : '';
+  const target = ts || publicUrl;
+  if (!target) return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
+<p>아직 밖에서 접속할 주소가 없습니다.</p>
+<p>${PIN ? '가장 쉬운 방법: 이 PC와 휴대폰에 Tailscale(무료)을 설치하고 같은 계정으로 로그인한 뒤 이 화면을 새로고침하세요. 고정 주소와 QR 코드가 나옵니다.' : '.env 에 ACCESS_PIN(6자리 이상)을 넣고 분석기를 다시 켜세요.'}</p>
+<p><a class="btn" href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale 받기</a></p>
+<p><a class="btn ghost" href="/phone">새로고침</a></p><p><a href="/">검색으로 돌아가기</a></p>`);
+  const svg = await qrSvg(target);
   return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
-<p>휴대폰 카메라로 QR 코드를 찍어 들어가세요. 처음 한 번 PIN을 물어봅니다.</p>
+<p>휴대폰 카메라로 QR 코드를 찍어 들어가세요. 처음 한 번 PIN을 물어봅니다.${ts ? ' 휴대폰에서 Tailscale 앱이 켜져 있어야 합니다.' : ''}</p>
 <div class="qr">${svg || '<p class="err">QR 코드를 만들지 못했습니다. 아래 주소를 직접 입력하세요.</p>'}</div>
-<p class="url"><b>${esc(publicUrl)}</b></p>
-<p><button type="button" onclick="navigator.clipboard.writeText('${esc(publicUrl)}').then(()=>this.textContent='복사했습니다')">주소 복사</button></p>
-<p>분석기를 다시 켜면 주소와 QR 코드가 바뀝니다.</p><p><a href="/">검색으로 돌아가기</a></p>`);
+<p class="url"><b>${esc(target)}</b></p>
+<p><button type="button" onclick="navigator.clipboard.writeText('${esc(target)}').then(()=>this.textContent='복사했습니다')">주소 복사</button></p>
+<p>${ts ? 'Tailscale 주소는 바뀌지 않으니 휴대폰 홈 화면에 추가해 두면 편합니다.' : '분석기를 다시 켜면 주소와 QR 코드가 바뀝니다.'}</p><p><a href="/">검색으로 돌아가기</a></p>`);
 }
 
 function choosePage(year, no, hits) {
