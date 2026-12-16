@@ -33,11 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: 이전 알림 상태 불러오기 (같은 알림 반복 방지)
+      - name: 이전 신호 일지 불러오기
         run: |
           git fetch -q --depth 1 origin live-data && git show FETCH_HEAD:alert_state.json > "$RUNNER_TEMP/alert_state.json" || true
-      - name: 장 마감까지 1분마다 갱신 + 타점 알림
-        env:
-          # 휴대폰 ntfy 앱에서 이 채널을 구독하면 알림이 온다. 저장소 Secret NTFY_TOPIC 이 있으면 그것을 쓴다.
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'robi-stock-896bb63f54bf' }}
+      - name: 장 마감까지 1분마다 갱신 + 신호 일지 기록
         run: python3 scripts/live_stock.py loop "$RUNNER_TEMP/live.json" bash scripts/on_live.sh "$RUNNER_TEMP/live.json"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# live.json(과 알림 상태 파일)을 live-data 브랜치에 커밋 하나짜리로 덮어 올린다 (기록이 쌓이지 않게).
+# live.json(과 신호 일지 상태 파일)을 live-data 브랜치에 커밋 하나짜리로 덮어 올린다 (기록이 쌓이지 않게).
 set -u
 src="$1"
 dir="${RUNNER_TEMP:-/tmp}/live-data"
