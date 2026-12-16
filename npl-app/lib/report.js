@@ -17,8 +17,8 @@ function basisHtml(n, saleText, eok, esc) {
   const pct = (x, y) => y ? Math.round(x / y * 100) + '%' : '-';
   const rows = n.items.map(x => `<tr class="${x.private === false ? 'inst' : 'prow'}"><td>${x.rank != null ? x.rank + '순위' : ''}</td><td>을구 ${x.no}번</td><td>${esc(x.who)}</td><td class="n">${x.maxAmount != null ? esc(eok(x.maxAmount)) : ''}</td><td class="n">${esc(eok(x.paid))} <small>${pct(x.paid, x.maxAmount)}</small></td><td class="n">${esc(eok(x.buy))}</td><td class="n">${esc(eok(x.fee))}</td><td class="n"><b>${esc(eok(x.profit))}</b>${x.altProfit != null && x.altProfit !== x.profit ? `<br><small>가족 임차인 배척 시 ${esc(eok(x.altProfit))}</small>` : ''}</td><td><b class="${vcls(x.verdict)}">${esc(x.verdict)}</b></td><td class="n">${x.breakEven != null ? esc(eok(x.breakEven)) : ''}</td></tr>`).join('');
   const head = own.length > 1
-    ? `<p><b>근저당별 NPL 판정</b>: 개인 근저당 ${own.length}건 중 가장 나은 것은 <b>을구 ${n.best.no}번 (<span class="${vcls(n.best.verdict)}">${esc(n.best.verdict)}</span>, 예상수익 ${esc(eok(n.best.profit))})</b>. 모두 사면 합계 ${esc(eok(n.profit))}.</p>`
-    : `<p><b>NPL 수익 판정: <span class="${vcls(n.verdict)}">${esc(n.verdict)}</span></b> (예상수익 ${esc(eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(eok(n.altProfit))}` : ''})</p>`;
+    ? `<p><b>근저당별 판정</b>: 개인 근저당 ${own.length}건 중 가장 나은 것은 <b>을구 ${n.best.no}번 (<span class="${vcls(n.best.verdict)}">${esc(n.best.verdict)}</span>, 예상수익 ${esc(eok(n.best.profit))})</b>. 모두 사면 합계 ${esc(eok(n.profit))}.</p>`
+    : `<p><b>판정: <span class="${vcls(n.verdict)}">${esc(n.verdict)}</span></b> (예상수익 ${esc(eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(eok(n.altProfit))}` : ''})</p>`;
   return `<div id="nplBox" class="nplbox">${head}<div class="scroll"><table class="npltab"><thead><tr><th>배당순위</th><th>근저당</th><th>근저당권자</th><th>채권최고액</th><th>예상 배당 <small>(회수율)</small></th><th>매입가</th><th>이전비용</th><th>예상수익</th><th>판정</th><th>손실 시작 낙찰가</th></tr></thead><tbody>${rows}</tbody></table></div><p class="sub">기준: 각 개인 근저당 채권을 예상 배당액의 ${Math.round(n.buyRate * 100)}%에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 손실 시작 낙찰가는 이 근저당이 채권최고액을 다 받지 못하기 시작하는 매각가입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
 }
 function cardNplHtml(n, no, eok, esc) {
@@ -235,7 +235,8 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
   ${a.privateMortgages.length ? `<div class="pms">${pm}</div>` : '<p class="meta">말소되지 않은 개인 근저당권이 없습니다.</p>'}
 </section>
 
-<section>
+${a.npl ? `<section id="npl"><h2>NPL 수익 판정</h2>${nplBasis(a)}</section>
+` : ''}<section>
   <h2>등기 권리 현황</h2>
   <p class="meta">${esc(a.regViewed)}${a.totalClaims ? ' · 채권총액 ' + esc(a.totalClaims) : ''}${a.baseRight ? ' · 말소기준 ' + esc(a.baseRight.gubun + ' ' + a.baseRight.date + ' ' + a.baseRight.kind) : ''}</p>
   <div class="scroll"><table><thead><tr><th>구분</th><th>성립일자</th><th>권리</th><th>권리자</th><th>금액</th><th>상태</th></tr></thead><tbody>${regRows}</tbody></table></div>
@@ -248,7 +249,6 @@ ${tenants ? `<section><h2>임차인 분석</h2><div class="scroll"><table><thead
   <h3 class="mh">경매 권리상 문제</h3>
   ${oNotes.length ? `<ul>${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">매수인이 떠안거나 다툼이 될 권리상 문제는 보이지 않습니다.</p>'}
   <h3 class="mh">NPL 관점 이슈·다툼의 여지</h3>
-  ${nplBasis(a)}
   ${pNotes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">개인 근저당이 없어 NPL로 볼 부분이 없습니다.</p>'}
 </section>
 ${a.pred ? `<section><h2>낙찰가 예측</h2>

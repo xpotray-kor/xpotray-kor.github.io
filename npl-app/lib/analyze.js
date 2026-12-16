@@ -23,9 +23,10 @@ function nplCalc(base, rate) {
   };
 }
 
-const eok = n => {
+const eok = function eok(n) {
   if (n == null) return '-';
   if (!n) return '0원';
+  if (n < 0) return '-' + eok(-n);
   const e = Math.floor(n / 1e8), m = Math.round((n % 1e8) / 1e4);
   return (e ? e + '억' : '') + (m ? (e ? ' ' : '') + m.toLocaleString('ko-KR') + '만' : '') + '원' || '0원';
 };
