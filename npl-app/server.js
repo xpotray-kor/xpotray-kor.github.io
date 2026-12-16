@@ -6,10 +6,10 @@ const path = require('path');
 const { SpeedAuction } = require('./lib/speedauction');
 const { parseRegistry } = require('./lib/registry');
 const { analyze } = require('./lib/analyze');
+const { getTrades } = require('./lib/molit');
 const { render } = require('./lib/report');
 
 const PORT = Number(process.env.PORT || 7777);
-const HOST = '127.0.0.1';
 
 // .env 읽기 (SPEEDAUCTION_ID, SPEEDAUCTION_PW)
 const envFile = path.join(__dirname, '.env');
@@ -19,6 +19,20 @@ if (fs.existsSync(envFile)) {
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
 }
+// 휴대폰 접속: .env 에 ACCESS_PIN 이 있으면 같은 네트워크(와이파이·Tailscale)의 다른 기기도 접속 가능, PIN 입력 필수
+const PIN = (process.env.ACCESS_PIN || '').trim();
+const HOST = PIN ? '0.0.0.0' : '127.0.0.1';
+const crypto = require('crypto');
+const os = require('os');
+// 쿠키 값: 이 PC에만 저장된 무작위 비밀값 + PIN 으로 만든 값 (PIN을 바꾸면 다시 입력)
+const secretFile = path.join(__dirname, '.session-secret');
+if (PIN && !fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'));
+const TOKEN = PIN ? crypto.createHash('sha256').update(fs.readFileSync(secretFile, 'utf8') + ':' + PIN).digest('hex') : '';
+const fails = new Map(); // ip → {n, until}
+const isLocal = ip => /^(::1|127\.|::ffff:127\.)/.test(ip || '');
+// 터널(cloudflared)을 거쳐 온 접속은 PC 안에서 온 것처럼 보이므로, 전달 헤더가 있으면 외부 접속으로 봄
+const fromOutside = req => !isLocal(req.socket.remoteAddress) || !!(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['cf-ray']);
+const hasToken = req => (req.headers.cookie || '').split(/;\s*/).includes('npl=' + TOKEN);
 
 let sa = null;
 const client = () => (sa ||= new SpeedAuction({ id: process.env.SPEEDAUCTION_ID, pw: process.env.SPEEDAUCTION_PW }));
@@ -48,9 +62,10 @@ async function runReport(court, year, no, obj) {
     const detail = await c.detail(court, year, no, obj);
     const pdfs = await c.registryPdfs(detail.docs);
     const comps = await c.comparables(detail.compLinks).catch(() => []);
+    const tradeHistory = await getTrades(c, detail).catch(() => null);
     const registries = [];
     for (const p of pdfs) registries.push({ label: p.label, parsed: await parseRegistry(p.buf) });
-    return render(analyze({ detail, registries, listing, comps }), { back: "/" });
+    return render(analyze({ detail, registries, listing, comps, tradeHistory }), { back: "/" });
   }));
   cache.set(key, html);
   return html;
@@ -65,20 +80,39 @@ form,.list{border:1px solid var(--line);border-radius:14px;padding:20px;display:
 button,.btn{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center}
 :focus-visible{outline:2px solid var(--red);outline-offset:2px}.err{color:var(--red);min-height:1.4em;margin:0}
 .list a{display:block;padding:14px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}.list a:hover{border-color:var(--ink)}.list small{display:block;color:var(--mute)}
+.ttl{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.ttl h1{margin:0 0 8px}.pbtn{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:13px;font-weight:700;line-height:1;padding:7px 12px;min-height:32px;border:0;border-radius:999px;background:#38bdf8;color:#05324a;text-decoration:none;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.12);white-space:nowrap;width:auto}.pbtn:hover{background:#7dd3fc}.pbtn:focus-visible{outline:2px solid #0284c7;outline-offset:2px}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}.qr{background:#fff;border-radius:14px;padding:12px;max-width:320px;margin:8px auto}.qr svg{display:block;width:100%;height:auto}.url{text-align:center;word-break:break-all}
 .spin{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}`;
 
 const shell = (title, body) => `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body><main>${body}</main></body></html>`;
 
-function searchPage(err = '', year = '', no = '') {
+function searchPage(err = '', year = '', no = '', local = false) {
   const y0 = new Date().getFullYear();
   const years = Array.from({ length: y0 - 1999 }, (_, i) => y0 - i).map(y => `<option${String(y) === year ? ' selected' : ''}>${y}</option>`).join('');
   return shell('NPL 분석기 · 사건 검색', `
-<h1>경매사건 검색</h1><p>사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
+${local ? `<div class="ttl"><h1>경매사건 검색</h1><a class="pbtn" href="/phone" title="휴대폰에서 쓸 외부 주소와 QR 코드 보기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>휴대폰 연결</a></div>` : '<h1>경매사건 검색</h1>'}<p>사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
 <form action="/analyze" method="get">
   <div class="case"><select name="year" aria-label="사건 연도">${years}</select><b>타경</b><input name="no" value="${esc(no)}" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="예: 12345" aria-label="사건번호" required autofocus></div>
   <p class="err" role="alert">${esc(err)}</p>
   <button type="submit">검색</button>
 </form>`);
+}
+
+// 휴대폰 연결: 외부 주소와 QR 코드 (PC에서만 열림)
+async function qrSvg(text) {
+  try { return await require('qrcode').toString(text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }); }
+  catch (e) { return ''; }
+}
+async function phonePage() {
+  if (!publicUrl) return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
+<p>아직 외부 주소가 없습니다. ${PIN ? (/^(on|1|yes)$/i.test(process.env.PUBLIC_URL || '') ? '터널을 만드는 중이거나 실패했습니다. 검은 창 메시지를 확인하고 잠시 뒤 새로고침하세요.' : '.env 에 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.') : '.env 에 ACCESS_PIN(6자리 이상)과 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.'}</p>
+<p><a class="btn" href="/phone">새로고침</a></p><p><a href="/">검색으로 돌아가기</a></p>`);
+  const svg = await qrSvg(publicUrl);
+  return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
+<p>휴대폰 카메라로 QR 코드를 찍어 들어가세요. 처음 한 번 PIN을 물어봅니다.</p>
+<div class="qr">${svg || '<p class="err">QR 코드를 만들지 못했습니다. 아래 주소를 직접 입력하세요.</p>'}</div>
+<p class="url"><b>${esc(publicUrl)}</b></p>
+<p><button type="button" onclick="navigator.clipboard.writeText('${esc(publicUrl)}').then(()=>this.textContent='복사했습니다')">주소 복사</button></p>
+<p>분석기를 다시 켜면 주소와 QR 코드가 바뀝니다.</p><p><a href="/">검색으로 돌아가기</a></p>`);
 }
 
 function choosePage(year, no, hits) {
@@ -106,6 +140,12 @@ function loadingPage(params) {
 </script>`);
 }
 
+const pinPage = (err = '', next = '/') => shell('NPL 분석기 · PIN', `
+<h1>PIN 입력</h1><p>PC의 NPL 분석기에 접속하려면 .env 에 정한 접속 PIN을 입력하세요. 한 번 맞히면 이 기기에서는 30일 동안 다시 묻지 않습니다.</p>
+<form action="/login" method="post"><input type="hidden" name="next" value="${esc(next)}">
+  <div class="case"><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="접속 PIN" required autofocus></div>
+  <p class="err" role="alert">${esc(err)}</p><button type="submit">들어가기</button></form>`);
+
 const errorPage = (m) => shell('오류', `<h1>분석하지 못했습니다</h1><p class="err">${esc(m)}</p><p><a href="/">다시 검색</a></p>`);
 
 const server = http.createServer(async (req, res) => {
@@ -113,7 +153,37 @@ const server = http.createServer(async (req, res) => {
   const q = url.searchParams;
   const send = (code, html) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html); };
   try {
-    if (url.pathname === '/' || url.pathname === '/index.html') return send(200, searchPage());
+    // 다른 기기(휴대폰)에서 들어오면 PIN 확인
+    const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
+    // 외부 주소·QR 은 이 PC에서만 (홈페이지 검색 화면이 이 PC의 분석기에 물어볼 때 포함)
+    if (url.pathname === '/phone' || url.pathname === '/public-url') {
+      if (fromOutside(req)) return send(403, errorPage('이 화면은 분석기가 켜진 PC에서만 열 수 있습니다.'));
+      if (url.pathname === '/phone') return send(200, await phonePage());
+      const origin = req.headers.origin || '';
+      const cors = /^https:\/\/xpotray-kor\.github\.io$/.test(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Private-Network': 'true', 'Vary': 'Origin' } : {};
+      if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors });
+      return res.end(JSON.stringify({ url: publicUrl, qr: publicUrl ? await qrSvg(publicUrl) : '' }));
+    }
+    if (fromOutside(req) && url.pathname !== '/health') {
+      if (!PIN) return send(403, errorPage('외부 접속은 .env 에 ACCESS_PIN 을 넣어야 열립니다.'));
+      if (url.pathname === '/login' && req.method === 'POST') {
+        const f = fails.get(ip) || { n: 0, until: 0 };
+        if (f.until > Date.now()) return send(429, pinPage('입력 실패가 많아 10분 동안 잠겼습니다.'));
+        let body = ''; for await (const c of req) { body += c; if (body.length > 1000) break; }
+        const pin = new URLSearchParams(body).get('pin') || '';
+        const next = new URLSearchParams(body).get('next') || '/';
+        if (pin && crypto.timingSafeEqual(Buffer.from(crypto.createHash('sha256').update(pin).digest('hex')), Buffer.from(crypto.createHash('sha256').update(PIN).digest('hex')))) {
+          fails.delete(ip);
+          res.writeHead(303, { 'Set-Cookie': `npl=${TOKEN}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`, Location: next.startsWith('/') ? next : '/' });
+          return res.end();
+        }
+        f.n++; if (f.n >= 10) { f.n = 0; f.until = Date.now() + 600000; } fails.set(ip, f);
+        return send(401, pinPage('PIN이 맞지 않습니다.', next));
+      }
+      if (!hasToken(req)) return send(401, pinPage('', url.pathname + url.search));
+    }
+    if (url.pathname === '/' || url.pathname === '/index.html') return send(200, searchPage('', '', '', !fromOutside(req)));
     if (url.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); return res.end('ok'); }
     const year = (q.get('year') || '').trim();
     const no = String(Number((q.get('no') || '').replace(/\D/g, '')) || '');
@@ -137,8 +207,72 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') console.log(`이미 다른 창에서 분석기가 실행 중입니다 (포트 ${PORT}). 기존 검은 창을 쓰거나 닫고 다시 실행하세요.`);
+  else console.log('분석기를 시작하지 못했습니다: ' + e.message);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
   console.log(`NPL 분석기 실행 중: http://localhost:${PORT}`);
+  if (PIN) {
+    const ips = Object.values(os.networkInterfaces()).flat().filter(n => n && n.family === 'IPv4' && !n.internal).map(n => n.address);
+    console.log('휴대폰에서 접속할 주소 (PIN 필요):');
+    for (const a of ips) console.log(`  http://${a}:${PORT}` + (a.startsWith('100.') ? '   ← Tailscale (밖에서도 접속)' : '   ← 같은 와이파이'));
+  } else console.log('휴대폰에서 쓰려면 .env 에 ACCESS_PIN=숫자 를 넣고 다시 실행하세요.');
+  if (PIN && /^(on|1|yes)$/i.test(process.env.PUBLIC_URL || '')) startTunnel();
   if (!process.env.SPEEDAUCTION_ID || !process.env.SPEEDAUCTION_PW) console.log('주의: .env 파일에 SPEEDAUCTION_ID / SPEEDAUCTION_PW 를 넣어 주세요.');
 });
+// 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
+let tunnel = null;
+let publicUrl = '';
+// 순서: 1) http2(일반 TCP) 2) quic. 주소를 받은 뒤 실제 연결("Registered tunnel connection")이 될 때만 주소를 알림
+function startTunnel(attempt = 1) {
+  const exe = ['cloudflared.exe', 'cloudflared'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f)) || 'cloudflared';
+  const { spawn } = require('child_process');
+  const protocol = attempt % 2 === 1 ? 'http2' : 'quic';
+  tunnel = spawn(exe, ['tunnel', '--no-autoupdate', '--protocol', protocol, '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true, cwd: __dirname });
+  const me = tunnel;
+  let url = '', ready = false;
+  const log = [];
+  const announce = () => {
+    ready = true; publicUrl = url;
+    console.log('\n========================================');
+    console.log(' 밖에서(LTE) 접속할 외부 주소 (PIN 필요):');
+    console.log(' ' + url);
+    console.log(' 분석기 검색 화면의 [휴대폰 연결] 버튼에서 QR 코드로도 볼 수 있습니다.');
+    console.log('========================================\n');
+    fs.writeFileSync(path.join(__dirname, '외부주소.txt'), url + '\r\n');
+  };
+  const scan = buf => {
+    const t = String(buf);
+    log.push(...t.split(/\r?\n/).filter(Boolean)); if (log.length > 60) log.splice(0, log.length - 60);
+    const m = t.match(/https:\/\/(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/);
+    if (m && !url) url = m[0];
+    if (url && !ready && /Registered tunnel connection/i.test(t)) announce();
+  };
+  me.stdout.on('data', scan); me.stderr.on('data', scan);
+  // 40초 안에 실제 연결이 안 되면 다른 방식으로 다시
+  const guard = setTimeout(() => {
+    if (ready || me !== tunnel) return;
+    fs.writeFileSync(path.join(__dirname, 'tunnel-log.txt'), log.join('\r\n'));
+    console.log(`외부 주소 연결이 되지 않습니다 (${protocol} 방식). 마지막 메시지:`);
+    for (const l of log.slice(-5)) console.log('  ' + l.replace(/^\S+Z\s+/, ''));
+    me.kill();
+  }, Number(process.env.TUNNEL_WAIT_MS || 40000));
+  me.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared.exe 실행 실패): ' + e.message));
+  me.on('exit', code => {
+    clearTimeout(guard);
+    if (me !== tunnel) return;
+    if (ready) {
+      publicUrl = '';
+      console.log('외부 주소 터널이 끊겼습니다. 10초 뒤 새 주소로 다시 연결합니다.');
+      return setTimeout(() => startTunnel(1), 10000);
+    }
+    fs.writeFileSync(path.join(__dirname, 'tunnel-log.txt'), log.join('\r\n'));
+    if (attempt < 4) { console.log(`외부 주소 다시 시도 (${attempt + 1}번째)...`); return setTimeout(() => startTunnel(attempt + 1), 3000); }
+    console.log('외부 주소를 만들지 못했습니다. 분석기 폴더의 tunnel-log.txt 를 로비에게 보내 주세요. 같은 와이파이 주소는 계속 쓸 수 있습니다.');
+  });
+}
+process.on('exit', () => { if (tunnel) tunnel.kill(); });
+
 process.on('SIGINT', async () => { if (sa) await sa.close().catch(() => {}); process.exit(0); });
