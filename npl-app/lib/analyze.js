@@ -13,7 +13,7 @@ function nplCalc(base, rate) {
   const items = base.map(x => {
     const buy = buyOf(x.paid, x.no);
     const profit = x.paid - buy - x.fee;
-    return { ...x, rate: rateOf(x.no), buy, profit, verdict: verdictOf(profit), altProfit: x.altPaid != null ? x.altPaid - buyOf(x.altPaid, x.no) - x.fee : null };
+    return { ...x, rate: rateOf(x.no), full: x.maxAmount > 0 && x.paid >= x.maxAmount, buy, profit, verdict: verdictOf(profit), altProfit: x.altPaid != null ? x.altPaid - buyOf(x.altPaid, x.no) - x.fee : null };
   });
   const own = items.filter(x => x.private !== false);
   const best = own.reduce((b, x) => (!b || x.profit > b.profit ? x : b), null);
