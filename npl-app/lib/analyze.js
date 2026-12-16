@@ -165,7 +165,7 @@ function analyze({ detail, registries, listing, comps = [] }) {
   };
 }
 
-module.exports = { analyze, won, eok };
+module.exports = { analyze, won, eok, simulate, nextDay };
 
 // ---- 임차인 분석 ----
 function parseTenantRow(r) {

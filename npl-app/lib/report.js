@@ -1,4 +1,6 @@
 // 분석 결과 → 한 장짜리 HTML 리포트
+const st = require('./smalltenant');
+const an = require('./analyze');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function render(a, opts = {}) {
@@ -34,6 +36,46 @@ function render(a, opts = {}) {
     const isP = r.key.startsWith('m') && a.privateMortgages.some(p => 'm' + p.no === r.key);
     return `<tr class="${isP ? 'prow' : ''}"><td>${esc(r.order)}</td><td>${esc(r.name)}</td><td class="n">${esc(eok(r.claim))}</td><td class="n">${esc(eok(r.paid))}</td>${a.simNoFamily ? `<td class="n">${alt ? esc(eok(alt.paid)) : '배척'}</td>` : ''}</tr>`;
   }).join('') : '';
+
+
+  const calcData = {
+    address: a.address, cost: a.sim ? a.sim.cost : 0, salePrice: a.sim ? a.sim.salePrice : 0, hasFamily: !!a.simNoFamily,
+    privateNos: a.privateMortgages.map(p => 'm' + p.no),
+    mortgages: a.mortgages.filter(m => m.alive).map(m => ({ no: m.no, date: m.date, alive: true, maxAmount: m.maxAmount, holders: m.holders.map(h => ({ name: h.name })) })),
+    tenants: a.tenantRows.map(t => ({ name: t.name, deposit: t.deposit, rent: t.rent, kind: t.kind, family: !!t.family, small: t.small, moveBeforeStart: t.moveBeforeStart, claim: t.claim, fixed: t.fixed, move: t.move })),
+  };
+  const calcScript = a.sim ? `<script>
+{
+const HOUSE = ${JSON.stringify(st.HOUSE)}, SHOP = ${JSON.stringify(st.SHOP)}, DENSE = ${st.DENSE}, METRO = ${st.METRO};
+${st.region.toString()}
+${st.rule.toString()}
+const smallRule = rule;
+const eok = ${an.eok.toString()};
+${an.nextDay.toString()}
+${an.simulate.toString()}
+const D = ${JSON.stringify(calcData).replace(/</g, '\\u003c')};
+const body = document.getElementById('distBody'), title = document.getElementById('distTitle'), input = document.getElementById('calcPrice');
+const orig = { body: body.innerHTML, title: title.textContent };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+input.addEventListener('input', () => { const v = input.value.replace(/[^0-9]/g, ''); input.value = v ? Number(v).toLocaleString('ko-KR') : ''; });
+function draw(price) {
+  const pool = Math.max(0, price - D.cost);
+  const sim = simulate({ price: pool, mortgages: D.mortgages, tenants: D.tenants, address: D.address });
+  const alt = D.hasFamily ? simulate({ price: pool, mortgages: D.mortgages, tenants: D.tenants, address: D.address, excludeFamily: true }) : null;
+  const cell = v => '<td class="n">' + esc(eok(v)) + '</td>';
+  let h = '<tr><td>경매 집행비용 (추정)</td><td>법원</td>' + cell(D.cost) + cell(Math.min(D.cost, price)) + (alt ? cell(Math.min(D.cost, price)) : '') + '</tr>';
+  for (const r of sim.rows) {
+    const x = alt && alt.rows.find(y => y.key === r.key);
+    h += '<tr class="' + (D.privateNos.includes(r.key) ? 'prow' : '') + '"><td>' + esc(r.order) + '</td><td>' + esc(r.name) + '</td>' + cell(r.claim) + cell(r.paid) + (alt ? (x ? cell(x.paid) : '<td class="n">배척</td>') : '') + '</tr>';
+  }
+  h += '<tr><td>남는 돈 (가압류·소유자 등)</td><td></td><td></td>' + cell(sim.left) + (alt ? cell(alt.left) : '') + '</tr>';
+  body.innerHTML = h;
+  title.textContent = '배당표 (입력한 매각가 ' + eok(price) + ' 기준)';
+}
+document.getElementById('calc').addEventListener('submit', e => { e.preventDefault(); const v = Number(input.value.replace(/[^0-9]/g, '')); if (v > 0) draw(v); else input.focus(); });
+document.getElementById('calcReset').addEventListener('click', () => { input.value = ''; body.innerHTML = orig.body; title.textContent = orig.title; });
+}
+</script>` : '';
 
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -78,7 +120,7 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.prow td{color:var(--red);font-weight:800}
 td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px solid var(--red);border-radius:4px;padding:0 4px}td.base{font-weight:800}
-.basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.foot{color:var(--mute);font-size:13px}
+.basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.calc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.calc label{font-weight:700;font-size:15px}.calc .inp{display:flex;align-items:center;gap:6px}.calc input{font:inherit;font-size:16px;width:12em;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}.calc button{font:inherit;font-weight:700;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:#1f4e9c;color:#fff;cursor:pointer}.calc button.ghost{background:#3a3f45}.calc :focus-visible{outline:2px solid var(--red);outline-offset:2px}.foot{color:var(--mute);font-size:13px}
 @media(max-width:600px){table{font-size:13px}}
 </style></head><body><main>
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
@@ -122,7 +164,9 @@ ${a.pred ? `<section><h2>낙찰가 예측</h2>
   ${a.pred.used.length ? `<div class="scroll"><table><thead><tr><th>사건</th><th>구분</th><th>평형</th><th>매각일</th><th>감정가</th><th>매각가</th><th>매각가율</th><th>입찰</th></tr></thead><tbody>${a.pred.used.slice(0, 10).map(c => `<tr><td>${esc(c.caseNo)}</td><td>${c.scope === 'same' ? '같은 단지' : '인근'}</td><td>${esc(c.pyeong || '')}</td><td>${esc(c.date)}</td><td class="n">${esc(eok(c.appraisal))}</td><td class="n">${esc(eok(c.price))}</td><td class="n">${Math.round(c.rate * 100)}%</td><td class="n">${c.bidders || ''}명</td></tr>`).join('')}</tbody></table></div>` : ''}
 </section>` : ''}
 
-${simRows ? `<section><h2>배당표 (${esc(a.sim.basis)} ${esc(eok(a.sim.salePrice))} 기준)</h2><div class="scroll"><table><thead><tr><th>순서</th><th>권리자</th><th>청구(최고액)</th><th>배당액</th>${a.simNoFamily ? '<th>가족 임차인 배척 시</th>' : ''}</tr></thead><tbody><tr><td>경매 집행비용 (추정)</td><td>법원</td><td class="n">${esc(eok(a.sim.cost))}</td><td class="n">${esc(eok(a.sim.cost))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.sim.cost))}</td>` : ''}</tr>${simRows}<tr><td>남는 돈 (가압류·소유자 등)</td><td></td><td></td><td class="n">${esc(eok(a.sim.left))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.simNoFamily.left))}</td>` : ''}</tr></tbody></table></div><p class="sub">근저당은 채권최고액을 청구액으로 넣었고, 당해세·임금채권 같은 다른 우선 채권은 등기부에 없어 빼고 계산했습니다. 실제 배당은 채권계산서 금액과 법원 배당표에 따릅니다.</p></section>` : ''}
+${simRows ? `<section id="dist"><h2 id="distTitle">배당표 (${esc(a.sim.basis)} ${esc(eok(a.sim.salePrice))} 기준)</h2>
+<form class="calc" id="calc"><label for="calcPrice">매각 예상가격(배당할 총 금액)</label><span class="inp"><input id="calcPrice" inputmode="numeric" autocomplete="off" placeholder="${esc(a.sim.salePrice.toLocaleString('ko-KR'))}"><span>원(매각가)</span></span><button type="submit">적용</button><button type="button" class="ghost" id="calcReset">초기화</button></form>
+<div class="scroll"><table><thead><tr><th>순서</th><th>권리자</th><th>청구(최고액)</th><th>배당액</th>${a.simNoFamily ? '<th>가족 임차인 배척 시</th>' : ''}</tr></thead><tbody id="distBody"><tr><td>경매 집행비용 (추정)</td><td>법원</td><td class="n">${esc(eok(a.sim.cost))}</td><td class="n">${esc(eok(a.sim.cost))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.sim.cost))}</td>` : ''}</tr>${simRows}<tr><td>남는 돈 (가압류·소유자 등)</td><td></td><td></td><td class="n">${esc(eok(a.sim.left))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.simNoFamily.left))}</td>` : ''}</tr></tbody></table></div><p class="sub" id="distNote">근저당은 채권최고액을 청구액으로 넣었고, 당해세·임금채권 같은 다른 우선 채권은 등기부에 없어 빼고 계산했습니다. 실제 배당은 채권계산서 금액과 법원 배당표에 따릅니다.</p></section>` : ''}
 
 <section>
   <h2>기일 내역</h2>
@@ -130,7 +174,7 @@ ${simRows ? `<section><h2>배당표 (${esc(a.sim.basis)} ${esc(eok(a.sim.salePri
 </section>
 
 <p class="foot">스피드옥션 사건정보와 등기사항증명서(열람용, ${esc(a.regViewed.replace(/.*열람일\s*:\s*/, '') || '열람일 미상')})를 ${esc(today)}에 자동 정리했습니다. 배당 예상은 경매비용·당해세·임금채권 등을 빼지 않은 단순 비교라 입찰 전에 원본 등기부와 매각물건명세서로 다시 확인하세요. 생년월일은 주민등록번호 앞자리로 추정한 값입니다.</p>
-</main></body></html>`;
+</main>${calcScript}</body></html>`;
 }
 
 module.exports = { render };

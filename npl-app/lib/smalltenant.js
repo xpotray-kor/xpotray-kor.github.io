@@ -57,4 +57,4 @@ function rule(baseDate, address, kind = 'house') {
   return { from: row.from, region: reg.label, regionNotes: reg.notes, limit: limit * 1e4, pay: pay * 1e4, kind };
 }
 
-module.exports = { rule, HOUSE, SHOP };
+module.exports = { rule, region, HOUSE, SHOP, DENSE, METRO };
