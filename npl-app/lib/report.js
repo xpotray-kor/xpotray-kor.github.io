@@ -26,6 +26,14 @@ function buyListHtml(n, eok, esc) {
   const own = n.items.filter(x => x.private !== false);
   return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)} <em id="nplV${x.no}" class="mini ${x.verdict === '부적합' ? 'bad' : 'good'}">${esc(x.verdict)} · ${esc(eok(x.profit))}</em>${x.full ? '<em class="fullb">채권 전액 회수 가능</em>' : ''}</span><span class="fx">예상 배당 ${esc(eok(x.paid))} × 매입 비율 <input class="nplRate" data-no="${x.no}" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(x.rate * 100)}" aria-label="을구 ${x.no}번 매입 비율(%)">% = <b id="nplBuy${x.no}">${esc(eok(x.buy))}</b></span></li>`).join('')}</ul>`;
 }
+// 상단 큰 글씨: 예상 배당으로 채권최고액 전액을 받는 개인 근저당
+function fullHead(a) {
+  if (!a.npl) return '';
+  const full = a.npl.items.filter(x => x.private !== false && x.full);
+  if (!full.length) return '';
+  const which = a.npl.items.filter(x => x.private !== false).length > 1 ? ` <small>(${full.map(x => `을구 ${x.no}번`).join(', ')})</small>` : '';
+  return `<p class="fullhead">채권 전액 회수 가능${which}</p>`;
+}
 const stamp = a => a.npl ? stampHtml(a.npl, an.eok, esc) : '';
 const saleTextOf = a => a.sim ? `${a.sim.basis} ${an.eok(a.sim.salePrice)}` : '';
 const nplBasis = a => a.npl ? basisHtml(a.npl, saleTextOf(a), an.eok, esc) : '';
@@ -205,7 +213,7 @@ section.head{position:relative}section.head>p,section.head>h1{padding-right:150p
 .stamps{position:absolute;top:0;right:0;display:flex;flex-direction:column;align-items:flex-end;gap:8px}.stamp{position:relative;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .stamp.bad{color:var(--red)}.stamp.good{color:var(--blue)}.stamp.sm{padding:6px 10px}.stamp.sm b{font-size:20px}.stamp.sm span{font-size:11px}
-.fullb{font-style:normal;font-weight:800;font-size:12px;color:#fff;background:light-dark(#059669,#10b981);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap;vertical-align:1px}.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
+.fullhead{position:absolute;top:22px;right:200px;margin:0;color:var(--red);font-size:26px;font-weight:800;letter-spacing:.04em;white-space:nowrap}.fullhead small{font-size:15px;font-weight:700}@media(max-width:900px){.fullhead{position:static;margin:0 0 6px;font-size:22px}}.fullb{font-style:normal;font-weight:800;font-size:12px;color:#fff;background:light-dark(#059669,#10b981);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap;vertical-align:1px}.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
 @media (max-width:560px){section.head{padding-top:76px}.stamps{flex-direction:row}section.head>p,section.head>h1{padding-right:0}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
@@ -231,6 +239,7 @@ td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px so
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
 <section class="head">
   ${stamp(a)}
+  ${fullHead(a)}
   <p class="meta">${esc(a.court)} ${esc(a.dept)}${a.caseKind ? ' · ' + esc(a.caseKind) + '경매' : ''}</p>
   <h1>${esc(a.caseNo)}</h1>
   <p class="meta">${esc(a.address)} · ${esc(a.info['용도'] || '')} · 다음 매각기일 ${esc(a.next ? a.next.date : '-')}</p>
