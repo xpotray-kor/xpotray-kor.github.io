@@ -251,7 +251,11 @@ function startTunnel(attempt = 1) {
   tunnel.stdout.on('data', scan); tunnel.stderr.on('data', scan);
   tunnel.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared.exe 실행 실패): ' + e.message));
   tunnel.on('exit', code => {
-    if (shown) return console.log('외부 주소 터널이 끊겼습니다. 분석기를 다시 켜 주세요.');
+    if (shown) {
+      publicUrl = '';
+      console.log('외부 주소 터널이 끊겼습니다. 10초 뒤 새 주소로 다시 연결합니다. 휴대폰 연결 버튼에서 새 주소를 확인하세요.');
+      return setTimeout(() => startTunnel(1), 10000);
+    }
     fs.writeFileSync(path.join(__dirname, 'tunnel-log.txt'), log.join('\r\n'));
     console.log(`외부 주소 터널이 종료됐습니다 (코드 ${code}, ${attempt}번째 시도). 마지막 메시지:`);
     for (const l of log.slice(-8)) console.log('  ' + l.replace(/^\S+Z\s+/, ''));
