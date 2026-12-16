@@ -6,18 +6,20 @@ const BUY_RATE = 0.8;
 
 // 개인 근저당 NPL 수익 계산 (리포트 화면에서도 그대로 씀: 다른 함수에 기대지 않음)
 function nplCalc(base, rate) {
-  const buyOf = paid => Math.round(paid * rate / 1e4) * 1e4;
+  // rate: 모든 근저당에 같은 비율(숫자) 또는 근저당 번호별 비율 { 을구번호: 비율 }
+  const rateOf = no => typeof rate === 'number' ? rate : (rate[no] ?? 0.8);
+  const buyOf = (paid, no) => Math.round(paid * rateOf(no) / 1e4) * 1e4;
   const verdictOf = p => p < 5e6 ? '부적합' : p < 2e7 ? '적합' : '적극추천';
   const items = base.map(x => {
-    const buy = buyOf(x.paid);
+    const buy = buyOf(x.paid, x.no);
     const profit = x.paid - buy - x.fee;
-    return { ...x, buy, profit, verdict: verdictOf(profit), altProfit: x.altPaid != null ? x.altPaid - buyOf(x.altPaid) - x.fee : null };
+    return { ...x, rate: rateOf(x.no), buy, profit, verdict: verdictOf(profit), altProfit: x.altPaid != null ? x.altPaid - buyOf(x.altPaid, x.no) - x.fee : null };
   });
   const own = items.filter(x => x.private !== false);
   const best = own.reduce((b, x) => (!b || x.profit > b.profit ? x : b), null);
   const profit = own.reduce((s, x) => s + x.profit, 0);
   return {
-    buyRate: rate, items, profit, best, count: own.length,
+    buyRate: typeof rate === 'number' ? rate : null, items, profit, best, count: own.length,
     altProfit: own.some(x => x.altProfit != null) ? own.reduce((s, x) => s + (x.altProfit != null ? x.altProfit : x.profit), 0) : null,
     verdict: own.length > 1 ? best.verdict : verdictOf(profit),
   };
