@@ -82,6 +82,7 @@
     renderChart(doc, an);
     renderScore(doc, an);
     renderRecent(doc, an);
+    renderJournal();
   }
 
   function renderHero(doc, an) {
@@ -325,7 +326,24 @@
       <td class="num ${e.fwd == null ? "muted" : e.fwd >= 0 ? "up" : "down"}">${e.fwd == null ? "진행 중" : pct(e.fwd)}</td></tr>`).join("");
   }
 
+  function renderJournal() {
+    const all = (state.live && state.live.journal) || [];
+    const rows = all.filter(j => state.jf === "all" || j.code === state.jf).slice(-150).reverse();
+    if (!rows.length) return;
+    const KIND = { buy: "매수", sell: "매도", stop: "손절" };
+    $("journal-body").innerHTML = rows.map(j => `<tr>
+      <td class="num">${j.at.slice(5).replace("-", "/")}</td><td>${j.name}</td>
+      <td><span class="pill ${j.kind}">${KIND[j.kind] || j.kind}</span></td>
+      <td class="muted">${j.what}</td>
+      <td class="num">${j.price.toLocaleString()}</td><td class="num muted">${j.level ? j.level.toLocaleString() : "-"}</td></tr>`).join("");
+  }
+
   // ---------- 조작 ----------
+  state.jf = "all";
+  $("journal-seg").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    pressed("journal-seg", b); state.jf = b.dataset.j; renderJournal();
+  });
   function pressed(groupId, btn, attr = "aria-pressed") {
     $(groupId).querySelectorAll("button").forEach(b => b.setAttribute(attr, String(b === btn)));
   }

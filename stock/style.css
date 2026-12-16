@@ -94,6 +94,8 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rate.good { color: #3fd07f; } .rate.bad { color: #f07178; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .pill.buy { background: rgba(240,68,82,.15); color: var(--up); }
+.pill.stop { background: rgba(245,165,36,.15); color: var(--warn); }
+#journal-seg { margin-bottom: 8px; }
 .pill.sell { background: rgba(61,139,253,.15); color: var(--down); }
 
 .notice ul { margin: 0 0 8px; padding-left: 18px; }
