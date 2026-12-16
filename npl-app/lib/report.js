@@ -4,8 +4,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 function render(a, opts = {}) {
   const { eok, won } = a;
   const today = new Date(a.generatedAt.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
-  const pNotes = a.notes.filter(n => n.level === 'private');
-  const oNotes = a.notes.filter(n => n.level === 'normal');
+  const aNotes = a.notes.filter(n => n.level === 'auction');
+  const nNotes = a.notes.filter(n => n.level === 'npl').sort((x, y) => /예상 배당/.test(y.text) - /예상 배당/.test(x.text));
   const title = `${a.caseNo} 권리분석`;
 
   const pm = a.privateMortgages.map(m => `
@@ -41,7 +41,7 @@ function render(a, opts = {}) {
 <meta name="claude:search" content="경매 사건 한 건의 권리분석 리포트입니다. 등기부상 개인 근저당권과 매수 전 확인할 주요사항을 빨간 글씨로 정리하고, 등기 권리 현황과 기일 내역을 표로 보여줍니다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5a6470,#9aa5b1);--line:light-dark(#e3e7eb,#262d35);--slab:#ffd84a;--red:light-dark(#d0021b,#ff5a5f);--soft:light-dark(#f5f7f9,#171c22)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5a6470,#9aa5b1);--line:light-dark(#e3e7eb,#262d35);--slab:#ffd84a;--red:light-dark(#d0021b,#ff5a5f);--soft:light-dark(#f5f7f9,#171c22);--blue:light-dark(#0b57d0,#6ea8ff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
@@ -58,7 +58,8 @@ h2{font-size:20px;margin:0 0 12px}
 .memo h2{color:var(--red)}
 .memo ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
 .memo li{color:var(--red)}
-.memo li.p{font-weight:800}
+.memo h3{font-size:15px;margin:14px 0 6px;color:var(--ink)}.memo h3:first-of-type{margin-top:0}
+.memo ul.npl li{font-weight:800}
 .memo .empty{color:var(--mute)}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
@@ -78,11 +79,18 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.prow td{color:var(--red);font-weight:800}
 td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px solid var(--red);border-radius:4px;padding:0 4px}td.base{font-weight:800}
+.head{position:relative}
+.stamp{position:absolute;top:0;right:0;transform:rotate(-12deg);border:4px double currentColor;border-radius:12px;padding:6px 16px 4px;text-align:center;font-weight:800;line-height:1.15;background:color-mix(in srgb,var(--bg) 85%,transparent);pointer-events:none}
+.stamp b{display:block;font-size:clamp(26px,4vw,38px);letter-spacing:.06em}
+.stamp small{display:block;font-size:12px;font-weight:700}
+.stamp.bad{color:var(--red)}.stamp.ok,.stamp.strong{color:var(--blue)}
+.head h1{padding-right:clamp(120px,22vw,220px)}
 .basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.foot{color:var(--mute);font-size:13px}
 @media(max-width:600px){table{font-size:13px}}
 </style></head><body><main>
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
-<section>
+<section class="head">
+  ${a.npl ? `<div class="stamp ${a.npl.grade}" title="NPL 예상 수익 판정"><b>${esc(a.npl.label)}</b><small>${esc(a.npl.reason)}</small></div>` : ''}
   <p class="meta">${esc(a.court)} ${esc(a.dept)}${a.caseKind ? ' · ' + esc(a.caseKind) + '경매' : ''}</p>
   <h1>${esc(a.caseNo)}</h1>
   <p class="meta">${esc(a.address)} · ${esc(a.info['용도'] || '')} · 다음 매각기일 ${esc(a.next ? a.next.date : '-')}</p>
@@ -96,7 +104,10 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
 
 <section class="memo">
   <h2>주요사항</h2>
-  ${a.notes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">눈에 띄는 특이사항이 없습니다.</p>'}
+  <h3>경매 권리상 문제</h3>
+  ${aNotes.length ? `<ul>${aNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">매수인이 떠안을 권리상 문제는 보이지 않습니다.</p>'}
+  <h3>NPL 관점 쟁점</h3>
+  ${a.privateMortgages.length ? (nNotes.length ? `<ul class="npl">${nNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">다툼의 여지가 보이지 않습니다.</p>') : '<p class="empty">말소되지 않은 개인 근저당이 없습니다.</p>'}
 </section>
 
 <section>
@@ -123,6 +134,8 @@ ${a.pred ? `<section><h2>낙찰가 예측</h2>
 </section>` : ''}
 
 ${simRows ? `<section><h2>배당표 (${esc(a.sim.basis)} ${esc(eok(a.sim.salePrice))} 기준)</h2><div class="scroll"><table><thead><tr><th>순서</th><th>권리자</th><th>청구(최고액)</th><th>배당액</th>${a.simNoFamily ? '<th>가족 임차인 배척 시</th>' : ''}</tr></thead><tbody><tr><td>경매 집행비용 (추정)</td><td>법원</td><td class="n">${esc(eok(a.sim.cost))}</td><td class="n">${esc(eok(a.sim.cost))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.sim.cost))}</td>` : ''}</tr>${simRows}<tr><td>남는 돈 (가압류·소유자 등)</td><td></td><td></td><td class="n">${esc(eok(a.sim.left))}</td>${a.simNoFamily ? `<td class="n">${esc(eok(a.simNoFamily.left))}</td>` : ''}</tr></tbody></table></div><p class="sub">근저당은 채권최고액을 청구액으로 넣었고, 당해세·임금채권 같은 다른 우선 채권은 등기부에 없어 빼고 계산했습니다. 실제 배당은 채권계산서 금액과 법원 배당표에 따릅니다.</p></section>` : ''}
+
+${a.npl && a.npl.items.length ? `<section><h2>NPL 수익 판정: <span style="color:var(--${a.npl.grade === 'bad' ? 'red' : 'blue'})">${esc(a.npl.label)}</span></h2><div class="scroll"><table><thead><tr><th>근저당</th><th>채권최고액</th><th>예상 배당</th><th>매입가 (추정)</th><th>이전 비용</th><th>예상 수익</th></tr></thead><tbody>${a.npl.items.map(x => `<tr><td>을${esc(x.no)} ${esc(x.who)}</td><td class="n">${esc(eok(x.max))}</td><td class="n">${esc(eok(x.paid))}</td><td class="n">${esc(eok(x.buy))}</td><td class="n">${esc(eok(x.cost))}</td><td class="n ${x.profit < 0 ? 'red' : ''}">${x.profit < 0 ? '-' + esc(eok(-x.profit)) : esc(eok(x.profit))}</td></tr>`).join('')}</tbody></table></div><p class="sub">개인 근저당권을 사서 배당으로 회수한다고 보고 계산했습니다. 예상 배당은 위 배당표(${esc(a.sim.basis)} 기준) 값이고, 매입가는 원금 추정치(채권최고액 ÷ ${a.npl.rule.principalRatio}), 이전 비용은 등록면허세·교육세(최고액의 ${(a.npl.rule.transferTaxRate * 100).toFixed(2)}%)와 법무비 ${esc(eok(a.npl.rule.legalFee))}입니다. 손해 나는 근저당은 사지 않는다고 보고 수익 나는 것만 더해, 500만원 미만은 부적합, 500만~2,000만원은 적합, 2,000만원 이상은 적극추천으로 표시합니다. 실제 매입가가 정해지면 다시 계산해야 합니다.</p></section>` : ''}
 
 <section>
   <h2>기일 내역</h2>
