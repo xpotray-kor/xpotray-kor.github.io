@@ -34,6 +34,10 @@ button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;
 button:hover{filter:brightness(1.08)}
 .err{color:var(--bad);font-size:.88rem;min-height:1.4em;margin:0}
 .hint{margin-top:16px;color:var(--muted);font-size:.9rem}
+button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line);padding:0 18px;width:100%}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg);max-width:min(92vw,400px);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.45)}dialog h2{margin:0 0 8px;font-size:1.25rem}dialog form{display:block;background:none;border:0;padding:0;margin-top:12px}dialog form button{width:100%}
+.qr{background:#fff;border-radius:12px;padding:10px;margin:10px auto;max-width:280px}.qr svg{display:block;width:100%;height:auto}.purl{word-break:break-all;text-align:center;font-weight:700}
 details.hint summary{cursor:pointer;font-weight:600;color:var(--fg);min-height:44px;display:flex;align-items:center}
 details.hint button{padding:0 18px}
 </style>
@@ -56,6 +60,7 @@ details.hint button{padding:0 18px}
   </form>
 
   <p class="hint">검색을 누르면 PC에서 켜 둔 NPL 분석기로 넘어가 권리분석 페이지가 열립니다. 분석기가 꺼져 있으면 페이지가 열리지 않으니 먼저 <b>start.bat</b>을 실행해 주세요.</p>
+  <p class="hint"><button type="button" id="phoneBtn" class="ghost">휴대폰 연결</button></p>
   <details class="hint" id="addrBox">
     <summary>분석기 주소 (휴대폰에서 쓸 때)</summary>
     <p>휴대폰에서는 start.bat 검은 창에 나오는 주소(예: http://192.168.0.10:7777)를 넣고 저장하세요. 이 기기에만 저장됩니다.</p>
@@ -91,6 +96,10 @@ details.hint button{padding:0 18px}
   input.addEventListener('input', function(){
     input.value = input.value.replace(/\D/g, '');
     err.textContent = '';
+  });
+  // 휴대폰 연결: 이 PC에서 켜 둔 분석기의 '휴대폰 연결' 화면(외부 주소 + QR 코드)을 새 탭으로 엶
+  document.getElementById('phoneBtn').addEventListener('click', function(){
+    window.open(ANALYZER + '/phone', '_blank', 'noopener');
   });
   document.getElementById('searchForm').addEventListener('submit', function(e){
     e.preventDefault();

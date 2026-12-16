@@ -5,11 +5,18 @@ cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 goto nonode
 
-if exist node_modules goto envcheck
+if exist node_modules\qrcode goto envcheck
+if exist node_modules goto update
 echo [1/2] 처음 실행: 필요한 프로그램을 설치합니다. 몇 분 걸립니다.
 call npm install
 if errorlevel 1 goto fail
 call npx playwright install chromium
+if errorlevel 1 goto fail
+goto envcheck
+
+:update
+echo 새 기능에 필요한 프로그램을 추가로 설치합니다.
+call npm install
 if errorlevel 1 goto fail
 
 :envcheck

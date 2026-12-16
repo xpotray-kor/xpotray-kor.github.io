@@ -80,11 +80,12 @@ form,.list{border:1px solid var(--line);border-radius:14px;padding:20px;display:
 button,.btn{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center}
 :focus-visible{outline:2px solid var(--red);outline-offset:2px}.err{color:var(--red);min-height:1.4em;margin:0}
 .list a{display:block;padding:14px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}.list a:hover{border-color:var(--ink)}.list small{display:block;color:var(--mute)}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}.qr{background:#fff;border-radius:14px;padding:12px;max-width:320px;margin:8px auto}.qr svg{display:block;width:100%;height:auto}.url{text-align:center;word-break:break-all}
 .spin{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}`;
 
 const shell = (title, body) => `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body><main>${body}</main></body></html>`;
 
-function searchPage(err = '', year = '', no = '') {
+function searchPage(err = '', year = '', no = '', local = false) {
   const y0 = new Date().getFullYear();
   const years = Array.from({ length: y0 - 1999 }, (_, i) => y0 - i).map(y => `<option${String(y) === year ? ' selected' : ''}>${y}</option>`).join('');
   return shell('NPL 분석기 · 사건 검색', `
@@ -93,7 +94,25 @@ function searchPage(err = '', year = '', no = '') {
   <div class="case"><select name="year" aria-label="사건 연도">${years}</select><b>타경</b><input name="no" value="${esc(no)}" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="예: 12345" aria-label="사건번호" required autofocus></div>
   <p class="err" role="alert">${esc(err)}</p>
   <button type="submit">검색</button>
-</form>`);
+</form>${local ? '<p style="margin-top:16px"><a class="btn ghost" href="/phone">휴대폰 연결</a></p>' : ''}`);
+}
+
+// 휴대폰 연결: 외부 주소와 QR 코드 (PC에서만 열림)
+async function qrSvg(text) {
+  try { return await require('qrcode').toString(text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }); }
+  catch (e) { return ''; }
+}
+async function phonePage() {
+  if (!publicUrl) return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
+<p>아직 외부 주소가 없습니다. ${PIN ? (/^(on|1|yes)$/i.test(process.env.PUBLIC_URL || '') ? '터널을 만드는 중이거나 실패했습니다. 검은 창 메시지를 확인하고 잠시 뒤 새로고침하세요.' : '.env 에 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.') : '.env 에 ACCESS_PIN(6자리 이상)과 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.'}</p>
+<p><a class="btn" href="/phone">새로고침</a></p><p><a href="/">검색으로 돌아가기</a></p>`);
+  const svg = await qrSvg(publicUrl);
+  return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
+<p>휴대폰 카메라로 QR 코드를 찍어 들어가세요. 처음 한 번 PIN을 물어봅니다.</p>
+<div class="qr">${svg || '<p class="err">QR 코드를 만들지 못했습니다. 아래 주소를 직접 입력하세요.</p>'}</div>
+<p class="url"><b>${esc(publicUrl)}</b></p>
+<p><button type="button" onclick="navigator.clipboard.writeText('${esc(publicUrl)}').then(()=>this.textContent='복사했습니다')">주소 복사</button></p>
+<p>분석기를 다시 켜면 주소와 QR 코드가 바뀝니다.</p><p><a href="/">검색으로 돌아가기</a></p>`);
 }
 
 function choosePage(year, no, hits) {
@@ -136,6 +155,16 @@ const server = http.createServer(async (req, res) => {
   try {
     // 다른 기기(휴대폰)에서 들어오면 PIN 확인
     const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
+    // 외부 주소·QR 은 이 PC에서만 (홈페이지 검색 화면이 이 PC의 분석기에 물어볼 때 포함)
+    if (url.pathname === '/phone' || url.pathname === '/public-url') {
+      if (fromOutside(req)) return send(403, errorPage('이 화면은 분석기가 켜진 PC에서만 열 수 있습니다.'));
+      if (url.pathname === '/phone') return send(200, await phonePage());
+      const origin = req.headers.origin || '';
+      const cors = /^https:\/\/xpotray-kor\.github\.io$/.test(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Private-Network': 'true', 'Vary': 'Origin' } : {};
+      if (req.method === 'OPTIONS') { res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors });
+      return res.end(JSON.stringify({ url: publicUrl, qr: publicUrl ? await qrSvg(publicUrl) : '' }));
+    }
     if (fromOutside(req) && url.pathname !== '/health') {
       if (!PIN) return send(403, errorPage('외부 접속은 .env 에 ACCESS_PIN 을 넣어야 열립니다.'));
       if (url.pathname === '/login' && req.method === 'POST') {
@@ -154,7 +183,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (!hasToken(req)) return send(401, pinPage('', url.pathname + url.search));
     }
-    if (url.pathname === '/' || url.pathname === '/index.html') return send(200, searchPage());
+    if (url.pathname === '/' || url.pathname === '/index.html') return send(200, searchPage('', '', '', !fromOutside(req)));
     if (url.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); return res.end('ok'); }
     const year = (q.get('year') || '').trim();
     const no = String(Number((q.get('no') || '').replace(/\D/g, '')) || '');
@@ -195,6 +224,7 @@ server.listen(PORT, HOST, () => {
 });
 // 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
 let tunnel = null;
+let publicUrl = '';
 function startTunnel(attempt = 1) {
   const exe = ['cloudflared.exe', 'cloudflared'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f)) || 'cloudflared';
   const { spawn } = require('child_process');
@@ -214,6 +244,7 @@ function startTunnel(attempt = 1) {
       console.log(' ' + m[0]);
       console.log(' 분석기를 다시 켜면 주소가 바뀝니다.');
       console.log('========================================\n');
+      publicUrl = m[0];
       fs.writeFileSync(path.join(__dirname, '외부주소.txt'), m[0] + '\r\n');
     }
   };
