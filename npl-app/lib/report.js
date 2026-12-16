@@ -20,30 +20,13 @@ function basisHtml(n, saleText, eok, esc) {
   const head = own.length > 1
     ? `<p><b>근저당별 판정</b>: 개인 근저당 ${own.length}건 중 가장 나은 것은 <b>을구 ${n.best.no}번 (<span class="${vcls(n.best.verdict)}">${esc(n.best.verdict)}</span>, 예상수익 ${esc(eok(n.best.profit))})</b>. 모두 사면 합계 ${esc(eok(n.profit))}.</p>`
     : `<p><b>판정: <span class="${vcls(n.verdict)}">${esc(n.verdict)}</span></b> (예상수익 ${esc(eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(eok(n.altProfit))}` : ''})</p>`;
-  return `<div id="nplBox" class="nplbox">${head}<div class="scroll"><table class="npltab"><thead><tr><th>배당순위</th><th>근저당</th><th>근저당권자</th><th>채권최고액</th><th>예상 배당 <small>(회수율)</small></th><th>매입가</th><th>이전비용</th><th>예상수익</th><th>판정</th><th>손실 시작 낙찰가</th></tr></thead><tbody>${rows}</tbody></table></div><p class="sub">기준: 각 개인 근저당 채권을 예상 배당액에 근저당별 매입 비율(표의 매입가 옆 %)을 곱한 값에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 추정 원금은 채권최고액이 보통 원금의 100~150%로 설정되는 점을 감안해, 흔한 설정 비율(130·120·150·140·125·110%)로 나눠 원금이 딱 떨어지는 값을 추정 원금으로 잡았습니다. 손실 시작 낙찰가는 이 근저당이 채권최고액을 다 받지 못하기 시작하는 매각가입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
+  return `<div id="nplBox" class="nplbox">${head}<div class="scroll"><table class="npltab"><thead><tr><th>배당순위</th><th>근저당</th><th>근저당권자</th><th>채권최고액</th><th>예상 배당 <small>(회수율)</small></th><th>매입가</th><th>이전비용</th><th>예상수익</th><th>판정</th><th>손실 시작 낙찰가</th></tr></thead><tbody>${rows}</tbody></table></div><p class="sub">기준: 각 개인 근저당 채권을 예상 배당액에 근저당별 매입 비율(표의 매입가 옆 %)을 곱한 값에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 손실 시작 낙찰가는 이 근저당이 채권최고액을 다 받지 못하기 시작하는 매각가입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
 }
-// 원금 추정: 채권최고액은 보통 원금의 100~150%로 설정한다. 흔한 설정 비율로 나눠 보고
-// 원금이 딱 떨어지는(1천만·5백만·1백만 단위) 비율을 고른다. 같은 단위면 흔히 쓰는 비율을 먼저.
-function guessPrincipal(max) {
-  const RATES = [1.3, 1.2, 1.5, 1.4, 1.25, 1.1, 1.0];
-  const unit = p => { for (const u of [1e7, 5e6, 1e6]) if (Math.abs(p / u - Math.round(p / u)) < 1e-9) return u; return 0; };
-  const cands = RATES.map(r => ({ r, p: Math.round(max / r), u: unit(max / r) })).filter(c => c.u);
-  const pick = cands.filter(c => c.r > 1).sort((x, y) => y.u - x.u)[0] || cands[0] || null;
-  return { pick, cands };
-}
-// 예상 배당이 채권최고액·추정 원금의 몇 %인지
+// 예상 배당이 채권최고액의 몇 %인지
 function ratioHtml(x, eok, esc) {
   if (!x.maxAmount) return '';
-  const pct = v => Math.round(v * 100) + '%';
-  const lo = Math.round(x.maxAmount / 1.5 / 1e4) * 1e4, hi = x.maxAmount;
-  const g = guessPrincipal(x.maxAmount);
-  const base = g.pick ? g.pick.p : null;
-  const r = base ? x.paid / base : null;
-  const pLo = x.paid / hi, pHi = x.paid / lo;
-  const ok = base ? r >= 1 : pLo >= 1, mid = !ok && pHi >= 1;
-  const tag = ok ? '원금 전액 회수' : mid ? '원금 전액 회수 가능성 있음' : '원금 일부만 회수';
-  const guess = base ? `<br>추정 원금 <b>${esc(eok(base))}</b> <small>(채권최고액을 원금의 ${Math.round(g.pick.r * 100)}%로 잡았다고 보면 딱 떨어짐${g.cands.filter(c => c !== g.pick && c.r > 1).length ? ', 다른 후보 ' + g.cands.filter(c => c !== g.pick && c.r > 1).map(c => `${Math.round(c.r * 100)}%→${esc(eok(c.p))}`).join(', ') : ''})</small>의 <b>${pct(r)}</b>` : '';
-  return `<span class="ratio">예상 배당은 채권최고액 ${esc(eok(x.maxAmount))}의 <b>${pct(x.paid / x.maxAmount)}</b> · 원금 범위(설정 100~150%) ${esc(eok(lo))}~${esc(eok(hi))}의 <b>${pct(pLo)}~${pct(pHi)}</b>${guess} <em class="${ok ? 'ok' : mid ? 'mid' : 'no'}">${tag}</em></span>`;
+  const p = Math.min(100, Math.round(x.paid / x.maxAmount * 1000) / 10);
+  return `<span class="ratio">예상 배당은 채권최고액 ${esc(eok(x.maxAmount))}의 <b>${p}%</b> 회수 가능</span>`;
 }
 function buyListHtml(n, eok, esc) {
   const own = n.items.filter(x => x.private !== false);
@@ -80,7 +63,6 @@ ${an.nplCalc.toString()}
 ${stampHtml.toString()}
 ${basisHtml.toString()}
 ${buyListHtml.toString()}
-${guessPrincipal.toString()}
 ${ratioHtml.toString()}
 const BASE = ${JSON.stringify(base).replace(/</g, '\\u003c')}, SALE = ${JSON.stringify(saleTextOf(a)).replace(/</g, '\\u003c')};
 const inputs = [...document.querySelectorAll('.nplRate')];
