@@ -137,6 +137,27 @@ function analyze({ detail, registries, listing, comps = [], tradeHistory = null 
     }
     add('private', text + '.');
   }
+  // NPL 수익 판정: 개인 근저당 채권을 사서 배당으로 회수한다고 보고
+  // 수익 = 예상 배당 − 채권 매입가(예상 배당의 70%로 가정) − 근저당 이전비용(채권최고액 0.24% + 법무사 등 30만원)
+  const BUY_RATE = 0.7;
+  const nplItems = privateMortgages.map(pm => {
+    const got = sim.rows.find(r => r.key === 'm' + pm.no);
+    const alt = simNoFamily && simNoFamily.rows.find(r => r.key === 'm' + pm.no);
+    const fee = Math.round(((pm.maxAmount || 0) * 0.0024 + 300000) / 1e4) * 1e4;
+    const calc = paid => { const buy = Math.round(paid * BUY_RATE / 1e4) * 1e4; return { buy, profit: paid - buy - fee }; };
+    const base = calc(got ? got.paid : 0);
+    return { no: pm.no, who: pm.people.map(p => p.name).join(', '), paid: got ? got.paid : 0, fee, ...base, altPaid: alt ? alt.paid : null, altProfit: alt ? alt.paid - Math.round(alt.paid * BUY_RATE / 1e4) * 1e4 - fee : null };
+  });
+  const nplProfit = nplItems.reduce((s, x) => s + x.profit, 0);
+  const npl = privateMortgages.length ? {
+    buyRate: BUY_RATE, items: nplItems, profit: nplProfit,
+    altProfit: nplItems.some(x => x.altProfit != null) ? nplItems.reduce((s, x) => s + (x.altProfit != null ? x.altProfit : x.profit), 0) : null,
+    verdict: nplProfit < 5e6 ? '부적합' : nplProfit < 2e7 ? '적합' : '적극추천',
+  } : null;
+  if (npl) {
+    add('private', `개인 근저당의 실제 채권액은 채권최고액보다 적은 경우가 많습니다(보통 원금의 120~130%로 설정). 매입 전 채권계산서·차용증·이자 약정으로 실제 청구 가능액을 확인해야 하고, 그보다 많이 배당받을 수는 없습니다.`);
+    add('private', `채권을 사면 근저당권 이전등기와 함께 채무자에게 양도 통지(또는 승낙)를 해야 배당기일에 매입자 이름으로 배당받을 수 있습니다. 배당요구 종기 전후 이전 시점도 확인하세요.`);
+  }
   for (const n of tenantNotes.filter(n => n.level === 'private')) add('private', n.text);
   for (const pm of privateMortgages) for (const t of tenantList.filter(t => t.small)) {
     const r = smallRule(pm.date, addr, t.kind);
@@ -150,7 +171,7 @@ function analyze({ detail, registries, listing, comps = [], tradeHistory = null 
   }
 
   return {
-    sim, simNoFamily, pred, tradeHistory, areaM2,
+    sim, simNoFamily, pred, tradeHistory, areaM2, npl,
     caseNo: (detail.caseLine || '').match(/\d{4}\s*타경\s*\d+/)?.[0].replace(/\s/g, '') || '',
     caseKind: (detail.caseLine || '').match(/\((임의|강제)\)/)?.[1] || '',
     dept: (detail.caseLine || '').replace(/^.*?\)\s*/, ''),

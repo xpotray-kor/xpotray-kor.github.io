@@ -3,6 +3,19 @@ const st = require('./smalltenant');
 const an = require('./analyze');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// NPL 수익 판정 스탬프와 기준
+function stamp(a) {
+  if (!a.npl) return '';
+  const cls = a.npl.verdict === '부적합' ? 'bad' : 'good';
+  return `<div class="stamp ${cls}" title="예상 NPL 수익 ${esc(an.eok(a.npl.profit))}"><b>${esc(a.npl.verdict)}</b><span>NPL 예상수익 ${esc(an.eok(a.npl.profit))}</span></div>`;
+}
+function nplBasis(a) {
+  if (!a.npl) return '';
+  const n = a.npl;
+  const items = n.items.map(x => `<li>을구 ${x.no}번 ${esc(x.who)}: 예상 배당 ${esc(an.eok(x.paid))} − 매입가 ${esc(an.eok(x.buy))} − 이전비용 ${esc(an.eok(x.fee))} = <b>${esc(an.eok(x.profit))}</b>${x.altProfit != null ? ` (가족 임차인 배척 시 ${esc(an.eok(x.altProfit))})` : ''}</li>`).join('');
+  return `<div class="nplbox"><p><b>NPL 수익 판정: <span class="${n.verdict === '부적합' ? 'vbad' : 'vgood'}">${esc(n.verdict)}</span></b> (예상수익 ${esc(an.eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(an.eok(n.altProfit))}` : ''})</p><ul>${items}</ul><p class="sub">기준: 개인 근저당 채권을 예상 배당액의 ${Math.round(n.buyRate * 100)}%에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(a.sim.basis)} ${esc(an.eok(a.sim.salePrice))} 기준 배당표 값입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
+}
+
 // 실거래가 (최근 N년) + 타입(전용면적) 선택
 function tradeSection(a) {
   const th = a.tradeHistory;
@@ -125,6 +138,14 @@ h2{font-size:20px;margin:0 0 12px}
 .memo li{color:var(--red)}
 .memo li.p{font-weight:800}
 .memo .empty{color:var(--mute)}
+.memo h3.mh{font-size:16px;margin:16px 0 8px;color:var(--ink)}.memo h3.mh:first-of-type{margin-top:4px}
+.nplbox{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}.nplbox p{margin:0 0 6px}.nplbox ul{margin:0 0 6px}.nplbox li{color:var(--ink)}
+.vbad{color:#d0021b}.vgood{color:#1f4e9c}
+section.head{position:relative;padding-right:150px}
+.stamp{position:absolute;top:0;right:0;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
+.stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
+.stamp.bad{color:#d0021b}.stamp.good{color:#1f4e9c}
+@media (max-width:560px){section.head{padding-right:0;padding-top:76px}.stamp b{font-size:22px}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
 .pm header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -147,7 +168,8 @@ td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px so
 @media(max-width:600px){table{font-size:13px}}
 </style></head><body><main>
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
-<section>
+<section class="head">
+  ${stamp(a)}
   <p class="meta">${esc(a.court)} ${esc(a.dept)}${a.caseKind ? ' · ' + esc(a.caseKind) + '경매' : ''}</p>
   <h1>${esc(a.caseNo)}</h1>
   <p class="meta">${esc(a.address)} · ${esc(a.info['용도'] || '')} · 다음 매각기일 ${esc(a.next ? a.next.date : '-')}</p>
@@ -175,7 +197,11 @@ ${tenants ? `<section><h2>임차인 분석</h2><div class="scroll"><table><thead
 
 <section class="memo">
   <h2>주요사항</h2>
-  ${a.notes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">눈에 띄는 특이사항이 없습니다.</p>'}
+  <h3 class="mh">경매 권리상 문제</h3>
+  ${oNotes.length ? `<ul>${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">매수인이 떠안거나 다툼이 될 권리상 문제는 보이지 않습니다.</p>'}
+  <h3 class="mh">NPL 관점 이슈·다툼의 여지</h3>
+  ${nplBasis(a)}
+  ${pNotes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">개인 근저당이 없어 NPL로 볼 부분이 없습니다.</p>'}
 </section>
 ${a.pred ? `<section><h2>낙찰가 예측</h2>
   <div class="key"><div class="slab"><span>예상 낙찰가</span><b>${esc(eok(a.pred.point))}</b></div><div><span>예상 범위</span><b>${esc(eok(a.pred.low))} ~ ${esc(eok(a.pred.high))}</b></div><div><span>예상 매각 회차</span><b>${esc(a.pred.expectRound)} (최저 ${esc(eok(a.pred.expectRoundMin))})</b></div><div><span>감정가 대비</span><b>${a.pred.appraisal ? Math.round(a.pred.point / a.pred.appraisal * 100) : '-'}%</b></div></div>
