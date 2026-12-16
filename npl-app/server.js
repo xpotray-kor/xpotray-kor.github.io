@@ -89,7 +89,7 @@ function searchPage(err = '', year = '', no = '', local = false) {
   const y0 = new Date().getFullYear();
   const years = Array.from({ length: y0 - 1999 }, (_, i) => y0 - i).map(y => `<option${String(y) === year ? ' selected' : ''}>${y}</option>`).join('');
   return shell('NPL 분석기 · 사건 검색', `
-${local ? `<div class="ttl"><h1>NPL(경매) 분석기</h1><a class="pbtn" href="/phone" title="휴대폰에서 쓸 외부 주소와 QR 코드 보기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>휴대폰 연결</a></div>` : '<h1>NPL(경매) 분석기</h1>'}<p>사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
+${local ? `<div class="ttl"><h1>NPL(경매) 자동 분석기</h1><a class="pbtn" href="/phone" title="휴대폰에서 쓸 외부 주소와 QR 코드 보기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>휴대폰 연결</a></div>` : '<h1>NPL(경매) 자동 분석기</h1>'}<p>사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
 <form action="/analyze" method="get" autocomplete="off">
   <div class="case"><select name="year" aria-label="사건 연도">${years}</select><b>타경</b><input name="no" value="${esc(no)}" autocomplete="off" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="예: 12345" aria-label="사건번호" required autofocus></div>
   <p class="err" role="alert">${esc(err)}</p>
