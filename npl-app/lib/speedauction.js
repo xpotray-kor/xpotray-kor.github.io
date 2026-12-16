@@ -118,6 +118,10 @@ class SpeedAuction {
           const m = a.getAttribute('onclick').match(/'(\/pop\/open\/!\/usa\/end_list\?t=(\d+)[^']+)'/);
           if (m) res.compLinks[m[2]] = m[1].replace(/&amp;/g, '&');
         }
+        // 시세 팝업(국토부 실거래가) 주소: t=02 실거래내역
+        const live = document.querySelector('a[onclick*="price/live?t=02"]');
+        const lm = live && live.getAttribute('onclick').match(/'(\/pop\/open\/!\/price\/live\?t=02[^']+)'/);
+        res.liveLink = lm ? lm[1].replace(/&amp;/g, '&') : null;
         return res;
       });
       data.token = token;
@@ -177,6 +181,25 @@ class SpeedAuction {
     // 같은 사건이 두 목록에 다 있으면 하나만
     const seen = new Set();
     return out.filter(c => { const k = c.caseNo + c.address; if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+
+  // 실거래내역(국토부 신고 자료를 스피드옥션이 보여주는 것): 단지 전체 매매 거래
+  async tradeHistory(link) {
+    if (!link) return [];
+    await this.login();
+    const p = await this.newPage();
+    try {
+      await p.goto(BASE + link, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await p.waitForTimeout(2500);
+      // 매매만 (item-1). 전세(item-2)·월세(item-3) 줄은 숨겨진 채 같은 표에 있음
+      const rows = await p.$$eval('tr.item-1', trs => trs.map(tr => [...tr.children].map(c => c.textContent.replace(/\s+/g, ' ').trim())));
+      const out = [];
+      for (const r of rows) {
+        if (r.length < 6 || !/^\d{4}\.\d{2}\.\d{2}$/.test(r[2])) continue;
+        out.push({ date: r[2].replace(/\./g, '-'), area: Number(r[3]), floor: r[4], price: Number(r[5].replace(/[^\d]/g, '')) * 10000 });
+      }
+      return out.filter(t => t.price && t.area);
+    } finally { await p.close(); }
   }
 
   async close() { if (this.browser) await this.browser.close(); this.browser = this.ctx = null; this.loggedIn = false; }

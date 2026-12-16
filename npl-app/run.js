@@ -5,6 +5,7 @@ const path = require('path');
 const { SpeedAuction } = require('./lib/speedauction');
 const { parseRegistry } = require('./lib/registry');
 const { analyze } = require('./lib/analyze');
+const { getTrades } = require('./lib/molit');
 const { render } = require('./lib/report');
 
 (async () => {
@@ -26,9 +27,10 @@ const { render } = require('./lib/report');
     const detail = await sa.detail(target.court, target.year, target.no, target.obj);
     const pdfs = await sa.registryPdfs(detail.docs);
     const comps = await sa.comparables(detail.compLinks).catch(() => []);
+    const tradeHistory = await getTrades(sa, detail).catch(() => null);
     const registries = [];
     for (const p of pdfs) registries.push({ label: p.label, parsed: await parseRegistry(p.buf) });
-    const a = analyze({ detail, registries, listing: target, comps });
+    const a = analyze({ detail, registries, listing: target, comps, tradeHistory });
     const html = render(a);
     const file = out || path.join(process.cwd(), `report_${a.caseNo || year + '-' + no}.html`);
     fs.writeFileSync(file, html);

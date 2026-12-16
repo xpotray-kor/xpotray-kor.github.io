@@ -14,7 +14,7 @@ const none = s => !s || /해당\s*사항\s*없음|^없음$|^-$/.test(s.replace(/
 
 function table(sec, idx = 0) { return (sec && sec.tables[idx]) || []; }
 
-function analyze({ detail, registries, listing, comps = [] }) {
+function analyze({ detail, registries, listing, comps = [], tradeHistory = null }) {
   const info = detail.info || {};
   const S = detail.sections || {};
   const notes = []; // {level:'private'|'normal', text}
@@ -150,7 +150,7 @@ function analyze({ detail, registries, listing, comps = [] }) {
   }
 
   return {
-    sim, simNoFamily, pred,
+    sim, simNoFamily, pred, tradeHistory, areaM2,
     caseNo: (detail.caseLine || '').match(/\d{4}\s*타경\s*\d+/)?.[0].replace(/\s/g, '') || '',
     caseKind: (detail.caseLine || '').match(/\((임의|강제)\)/)?.[1] || '',
     dept: (detail.caseLine || '').replace(/^.*?\)\s*/, ''),

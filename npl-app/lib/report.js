@@ -3,6 +3,29 @@ const st = require('./smalltenant');
 const an = require('./analyze');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// 실거래가 (최근 N년) + 타입(전용면적) 선택
+function tradeSection(a) {
+  const th = a.tradeHistory;
+  if (!th || !th.rows || !th.rows.length) return '';
+  const types = [...new Set(th.rows.map(r => r.area))].sort((x, y) => x - y);
+  const mine = types.find(t => a.areaM2 && Math.abs(t - a.areaM2) < 1);
+  const opt = t => `<option value="${t}"${t === mine ? ' selected' : ''}>전용 ${t}㎡ (${(t / 3.3058).toFixed(1)}평)${t === mine ? ' · 이 물건' : ''} · ${th.rows.filter(r => r.area === t).length}건</option>`;
+  const data = JSON.stringify(th.rows.map(r => [r.date, r.area, r.floor, r.price])).replace(/</g, '\\u003c');
+  return `<section id="trades"><h2>실거래가 (최근 ${th.years || 3}년)</h2>
+<form class="calc" onsubmit="return false"><label for="tradeType">타입</label><select id="tradeType"><option value="">전체 · ${th.rows.length}건</option>${types.map(opt).join('')}</select></form>
+<div class="key" id="tradeSum"></div>
+<div class="scroll" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>계약일</th><th>전용면적</th><th>층</th><th>거래금액</th></tr></thead><tbody id="tradeBody"></tbody></table></div>
+<p class="sub">출처: ${esc(th.source)}.${/API/.test(th.source) ? ' 해제된 거래는 뺐습니다.' : ''} 신고 후 2달쯤 지나야 반영됩니다.</p>
+<script>(function(){var D=${data};
+function eok(n){var e=Math.floor(n/1e8),m=Math.round(n%1e8/1e4);return (e?e+'억'+(m?' ':''):'')+(m?m.toLocaleString('ko-KR')+'만':'')+'원'}
+function draw(){var v=document.getElementById('tradeType').value,R=D.filter(function(r){return !v||String(r[1])===v});
+var p=R.map(function(r){return r[3]}),avg=p.length?p.reduce(function(s,x){return s+x},0)/p.length:0;
+document.getElementById('tradeSum').innerHTML=p.length?'<div><span>거래 건수</span><b>'+p.length+'건</b></div><div><span>평균</span><b>'+eok(Math.round(avg/1e4)*1e4)+'</b></div><div><span>최저</span><b>'+eok(Math.min.apply(null,p))+'</b></div><div><span>최고</span><b>'+eok(Math.max.apply(null,p))+'</b></div>':'';
+document.getElementById('tradeBody').innerHTML=R.map(function(r){return '<tr><td>'+r[0]+'</td><td class="n">'+r[1]+'㎡</td><td class="n">'+r[2]+'층</td><td class="n">'+eok(r[3])+'</td></tr>'}).join('')||'<tr><td colspan="4">거래가 없습니다.</td></tr>'}
+document.getElementById('tradeType').addEventListener('change',draw);draw()})();</script>
+</section>`;
+}
+
 function render(a, opts = {}) {
   const { eok, won } = a;
   const today = new Date(a.generatedAt.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -120,7 +143,7 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.prow td{color:var(--red);font-weight:800}
 td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px solid var(--red);border-radius:4px;padding:0 4px}td.base{font-weight:800}
-.basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.calc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.calc label{font-weight:700;font-size:15px}.calc .inp{display:flex;align-items:center;gap:6px}.calc input{font:inherit;font-size:16px;width:12em;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}.calc button{font:inherit;font-weight:700;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:#1f4e9c;color:#fff;cursor:pointer}.calc button.ghost{background:#3a3f45}.calc :focus-visible{outline:2px solid var(--red);outline-offset:2px}.foot{color:var(--mute);font-size:13px}
+.basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.calc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.calc label{font-weight:700;font-size:15px}.calc .inp{display:flex;align-items:center;gap:6px}.calc input{font:inherit;font-size:16px;width:12em;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}.calc button{font:inherit;font-weight:700;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:#1f4e9c;color:#fff;cursor:pointer}.calc button.ghost{background:#3a3f45}.calc select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}.calc :focus-visible{outline:2px solid var(--red);outline-offset:2px}.foot{color:var(--mute);font-size:13px}
 @media(max-width:600px){table{font-size:13px}}
 </style></head><body><main>
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
@@ -163,6 +186,8 @@ ${a.pred ? `<section><h2>낙찰가 예측</h2>
   </ul>
   ${a.pred.used.length ? `<div class="scroll"><table><thead><tr><th>사건</th><th>구분</th><th>평형</th><th>매각일</th><th>감정가</th><th>매각가</th><th>매각가율</th><th>입찰</th></tr></thead><tbody>${a.pred.used.slice(0, 10).map(c => `<tr><td>${esc(c.caseNo)}</td><td>${c.scope === 'same' ? '같은 단지' : '인근'}</td><td>${esc(c.pyeong || '')}</td><td>${esc(c.date)}</td><td class="n">${esc(eok(c.appraisal))}</td><td class="n">${esc(eok(c.price))}</td><td class="n">${Math.round(c.rate * 100)}%</td><td class="n">${c.bidders || ''}명</td></tr>`).join('')}</tbody></table></div>` : ''}
 </section>` : ''}
+
+${tradeSection(a)}
 
 ${simRows ? `<section id="dist"><h2 id="distTitle">배당표 (${esc(a.sim.basis)} ${esc(eok(a.sim.salePrice))} 기준)</h2>
 <form class="calc" id="calc"><label for="calcPrice">매각 예상가격(배당할 총 금액)</label><span class="inp"><input id="calcPrice" inputmode="numeric" autocomplete="off" placeholder="${esc(a.sim.salePrice.toLocaleString('ko-KR'))}"><span>원(매각가)</span></span><button type="submit">적용</button><button type="button" class="ghost" id="calcReset">초기화</button></form>

@@ -6,6 +6,7 @@ const path = require('path');
 const { SpeedAuction } = require('./lib/speedauction');
 const { parseRegistry } = require('./lib/registry');
 const { analyze } = require('./lib/analyze');
+const { getTrades } = require('./lib/molit');
 const { render } = require('./lib/report');
 
 const PORT = Number(process.env.PORT || 7777);
@@ -48,9 +49,10 @@ async function runReport(court, year, no, obj) {
     const detail = await c.detail(court, year, no, obj);
     const pdfs = await c.registryPdfs(detail.docs);
     const comps = await c.comparables(detail.compLinks).catch(() => []);
+    const tradeHistory = await getTrades(c, detail).catch(() => null);
     const registries = [];
     for (const p of pdfs) registries.push({ label: p.label, parsed: await parseRegistry(p.buf) });
-    return render(analyze({ detail, registries, listing, comps }), { back: "/" });
+    return render(analyze({ detail, registries, listing, comps, tradeHistory }), { back: "/" });
   }));
   cache.set(key, html);
   return html;
