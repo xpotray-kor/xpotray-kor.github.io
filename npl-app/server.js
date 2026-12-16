@@ -1,0 +1,143 @@
+// NPL 분석기 로컬 서버: 검색 페이지 → (법원 선택) → 분석 페이지
+// 대표님 PC에서만 열리도록 127.0.0.1에만 붙습니다.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { SpeedAuction } = require('./lib/speedauction');
+const { parseRegistry } = require('./lib/registry');
+const { analyze } = require('./lib/analyze');
+const { render } = require('./lib/report');
+
+const PORT = Number(process.env.PORT || 7777);
+const HOST = '127.0.0.1';
+
+// .env 읽기 (SPEEDAUCTION_ID, SPEEDAUCTION_PW)
+const envFile = path.join(__dirname, '.env');
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+
+let sa = null;
+const client = () => (sa ||= new SpeedAuction({ id: process.env.SPEEDAUCTION_ID, pw: process.env.SPEEDAUCTION_PW }));
+// 스피드옥션 요청은 한 번에 하나씩
+let queue = Promise.resolve();
+const serial = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
+const withRetry = async fn => {
+  try { return await fn(); }
+  catch (e) { if (sa) await sa.close().catch(() => {}); sa = null; return await fn(); }
+};
+
+const cache = new Map(); // key → html (서버가 켜져 있는 동안만)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COURT_RE = /^[A-Z]\d{2}$/;
+
+async function runSearch(year, no) {
+  return serial(() => withRetry(async () => (await client().search(year, no)).filter(x => x.year === year && x.no === no)));
+}
+
+async function runReport(court, year, no, obj) {
+  const key = [court, year, no, obj].join('|');
+  if (cache.has(key)) return cache.get(key);
+  const html = await serial(() => withRetry(async () => {
+    const c = client();
+    const list = await c.search(year, no);
+    const listing = list.find(x => x.court === court && x.obj === obj && x.year === year && x.no === no);
+    const detail = await c.detail(court, year, no, obj);
+    const pdfs = await c.registryPdfs(detail.docs);
+    const registries = [];
+    for (const p of pdfs) registries.push({ label: p.label, parsed: await parseRegistry(p.buf) });
+    return render(analyze({ detail, registries, listing }), { back: '/' });
+  }));
+  cache.set(key, html);
+  return html;
+}
+
+const PAGE_CSS = `:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5a6470,#9aa5b1);--line:light-dark(#e3e7eb,#262d35);--acc:light-dark(#101418,#ffd84a);--acc-ink:light-dark(#fff,#101418);--red:light-dark(#d0021b,#ff5a5f)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+main{max-width:600px;margin:0 auto;padding:12vh 16px 56px}h1{font-size:34px;line-height:1.1;margin:0 0 8px}p{color:var(--mute)}
+form,.list{border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:14px}
+.case{display:flex;gap:8px;align-items:stretch}.case select,.case input{font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;min-height:48px}
+.case select{width:7.5em}.case b{display:flex;align-items:center;font-size:17px}.case input{flex:1;width:0}
+button,.btn{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}.err{color:var(--red);min-height:1.4em;margin:0}
+.list a{display:block;padding:14px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}.list a:hover{border-color:var(--ink)}.list small{display:block;color:var(--mute)}
+.spin{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}`;
+
+const shell = (title, body) => `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body><main>${body}</main></body></html>`;
+
+function searchPage(err = '', year = '', no = '') {
+  const y0 = new Date().getFullYear();
+  const years = Array.from({ length: y0 - 1999 }, (_, i) => y0 - i).map(y => `<option${String(y) === year ? ' selected' : ''}>${y}</option>`).join('');
+  return shell('NPL 분석기 · 사건 검색', `
+<h1>경매사건 검색</h1><p>사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
+<form action="/analyze" method="get">
+  <div class="case"><select name="year" aria-label="사건 연도">${years}</select><b>타경</b><input name="no" value="${esc(no)}" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="예: 12345" aria-label="사건번호" required autofocus></div>
+  <p class="err" role="alert">${esc(err)}</p>
+  <button type="submit">검색</button>
+</form>`);
+}
+
+function choosePage(year, no, hits) {
+  return shell(`${year}타경${no} 법원 선택`, `
+<h1>${esc(year)}타경${esc(no)}</h1><p>같은 사건번호가 ${hits.length}곳에 있습니다. 분석할 물건을 고르세요.</p>
+<div class="list">${hits.map(h => {
+    const court = (h.row.match(/^선택\s+(\S+\s*\d+계)/) || [])[1] || h.court;
+    return `<a href="/analyze?year=${esc(year)}&no=${esc(no)}&court=${esc(h.court)}&obj=${esc(h.obj)}"><b>${esc(court)}${h.obj !== '1' ? ' · 물건 ' + esc(h.obj) : ''}</b><small>${esc(h.address)}</small></a>`;
+  }).join('')}</div>
+<p><a href="/">다시 검색</a></p>`);
+}
+
+function loadingPage(params) {
+  return shell('분석 중', `
+<div class="spin" aria-hidden="true"></div><h1>분석 중입니다</h1>
+<p id="msg">스피드옥션에서 사건정보와 등기부를 받아 정리하고 있습니다. 보통 30초에서 1분 걸립니다.</p>
+<script>
+{ const t0 = Date.now(), msg = document.getElementById('msg');
+  const tick = setInterval(() => { msg.textContent = '스피드옥션에서 사건정보와 등기부를 받아 정리하고 있습니다. ' + Math.round((Date.now() - t0) / 1000) + '초 지남'; }, 1000);
+  fetch('/report?${params}').then(async r => {
+    const html = await r.text(); clearInterval(tick);
+    document.open(); document.write(html); document.close();
+  }).catch(e => { clearInterval(tick); msg.textContent = '분석에 실패했습니다: ' + e.message; });
+}
+</script>`);
+}
+
+const errorPage = (m) => shell('오류', `<h1>분석하지 못했습니다</h1><p class="err">${esc(m)}</p><p><a href="/">다시 검색</a></p>`);
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${HOST}:${PORT}`);
+  const q = url.searchParams;
+  const send = (code, html) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html); };
+  try {
+    if (url.pathname === '/' || url.pathname === '/index.html') return send(200, searchPage());
+    if (url.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); return res.end('ok'); }
+    const year = (q.get('year') || '').trim();
+    const no = String(Number((q.get('no') || '').replace(/\D/g, '')) || '');
+    const court = (q.get('court') || '').trim();
+    const obj = (q.get('obj') || '1').replace(/\D/g, '') || '1';
+    if (url.pathname === '/analyze' || url.pathname === '/report') {
+      if (!/^\d{4}$/.test(year) || !no) return send(400, searchPage('사건번호를 숫자로 입력해 주세요.', year, q.get('no') || ''));
+      if (court && !COURT_RE.test(court)) return send(400, errorPage('법원 코드가 올바르지 않습니다.'));
+      // 검색 페이지에서 바로 넘어오면 먼저 '분석 중' 화면을 띄우고, 실제 작업은 /report 에서
+      if (url.pathname === '/analyze') return send(200, loadingPage(url.searchParams.toString()));
+      if (court) return send(200, await runReport(court, year, no, obj));
+      const hits = await runSearch(year, no);
+      if (!hits.length) return send(404, searchPage(`${year}타경${no} 사건을 찾지 못했습니다.`, year, no));
+      if (new Set(hits.map(h => h.court)).size > 1 || hits.length > 1 && !q.get('obj')) return send(200, choosePage(year, no, hits));
+      return send(200, await runReport(hits[0].court, year, no, hits[0].obj));
+    }
+    send(404, errorPage('없는 페이지입니다.'));
+  } catch (e) {
+    console.error(e);
+    send(500, errorPage(e.message));
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`NPL 분석기 실행 중: http://localhost:${PORT}`);
+  if (!process.env.SPEEDAUCTION_ID || !process.env.SPEEDAUCTION_PW) console.log('주의: .env 파일에 SPEEDAUCTION_ID / SPEEDAUCTION_PW 를 넣어 주세요.');
+});
+process.on('SIGINT', async () => { if (sa) await sa.close().catch(() => {}); process.exit(0); });

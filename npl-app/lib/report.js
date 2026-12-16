@@ -1,0 +1,119 @@
+// 분석 결과 → 한 장짜리 HTML 리포트
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function render(a, opts = {}) {
+  const { eok, won } = a;
+  const today = new Date(a.generatedAt.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  const pNotes = a.notes.filter(n => n.level === 'private');
+  const oNotes = a.notes.filter(n => n.level === 'normal');
+  const title = `${a.caseNo} 권리분석`;
+
+  const pm = a.privateMortgages.map(m => `
+    <article class="pm">
+      <header><b>을구 ${esc(m.no)}번 근저당</b><span>${esc(m.date)} 설정${m.regLabel ? ' · ' + esc(m.regLabel) : ''}</span></header>
+      <p class="amt"><span>채권최고액</span><strong>${esc(eok(m.maxAmount))}</strong></p>
+      ${m.people.map(p => `
+      <dl>
+        <dt>채권자</dt><dd class="hot">${esc(p.name)}${p.share ? ' (지분 ' + esc(p.share) + ')' : ''}</dd>
+        <dt>생년월일</dt><dd class="hot">${esc(p.birth || '확인 불가')}</dd>
+        <dt>주소</dt><dd class="hot">${esc(p.address || '확인 불가')}</dd>
+      </dl>`).join('')}
+      <p class="sub">채무자 ${esc(m.debtor || '-')} · 앞 순위 채권최고액 합계 ${esc(eok(m.seniorBefore))}${m.rowFromSA ? ' · 스피드옥션 표시: ' + esc(m.rowFromSA.status) : ''}</p>
+      ${m.history.length ? `<p class="sub">이전 내역: ${m.history.map(h => esc(`${h.date} ${h.from ? h.from + ' → ' : ''}${h.to || h.cause}`)).join(' / ')}</p>` : ''}
+    </article>`).join('');
+
+  const regRows = a.regRows.map(r => {
+    const isPrivate = a.privateMortgages.some(p => r.gubun === '을' + p.no);
+    return `<tr class="${isPrivate ? 'prow' : ''}"><td>${esc(r.gubun)}</td><td>${esc(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.holder)}</td><td class="n">${esc(r.amount)}</td><td class="${/인수/.test(r.status) ? 'red' : /기준/.test(r.status) ? 'base' : ''}">${esc(r.status)}</td></tr>`;
+  }).join('');
+
+  const sched = a.schedule.map(s => `<tr><td>${esc(s.round)}</td><td>${esc(s.date)}</td><td class="n">${esc(won(s.min))}</td><td>${esc(s.result || '진행 예정')}</td></tr>`).join('');
+  const tenants = a.tenantRows.length ? a.tenantRows.map(t => `<tr><td>${esc(t[2])}</td><td>${esc(t[1])}</td><td>${esc(t[3])}</td><td class="n">${esc(t[4])}</td><td>${esc(t[6])}</td></tr>`).join('') : '';
+
+  return `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="claude:search" content="경매 사건 한 건의 권리분석 리포트입니다. 등기부상 개인 근저당권과 매수 전 확인할 주요사항을 빨간 글씨로 정리하고, 등기 권리 현황과 기일 내역을 표로 보여줍니다.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5a6470,#9aa5b1);--line:light-dark(#e3e7eb,#262d35);--slab:#ffd84a;--red:light-dark(#d0021b,#ff5a5f);--soft:light-dark(#f5f7f9,#171c22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1040px;margin:0 auto;padding:28px 16px 64px;display:grid;gap:36px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:6px 0 10px;font-weight:800}
+h2{font-size:20px;margin:0 0 12px}
+.meta{color:var(--mute);margin:0}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:18px}
+.key div{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.key div.slab{background:var(--slab);color:#101418;border-color:var(--slab)}
+.key span{display:block;font-size:13px;color:inherit;opacity:.75}
+.key b{font-size:22px}
+.memo{border:2px solid var(--red);border-radius:12px;padding:18px 20px}
+.memo h2{color:var(--red)}
+.memo ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.memo li{color:var(--red)}
+.memo li.p{font-weight:800}
+.memo .empty{color:var(--mute)}
+.pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
+.pm header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pm header span,.sub{color:var(--mute);font-size:14px}
+.amt{display:flex;align-items:baseline;gap:10px;margin:8px 0}
+.amt span{color:var(--mute);font-size:14px}
+.amt strong{font-size:28px;color:var(--red);font-weight:800}
+dl{display:grid;grid-template-columns:5.5em 1fr;gap:4px 10px;margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
+dt{color:var(--mute);font-size:14px}
+dd{margin:0}
+.hot{color:var(--red);font-weight:800}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:700}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.prow td{color:var(--red);font-weight:800}
+td.red{color:var(--red)}td.base{font-weight:800}
+.foot{color:var(--mute);font-size:13px}
+@media(max-width:600px){table{font-size:13px}}
+</style></head><body><main>
+${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
+<section>
+  <p class="meta">${esc(a.court)} ${esc(a.dept)}${a.caseKind ? ' · ' + esc(a.caseKind) + '경매' : ''}</p>
+  <h1>${esc(a.caseNo)}</h1>
+  <p class="meta">${esc(a.address)} · ${esc(a.info['용도'] || '')}</p>
+  <div class="key">
+    <div class="slab"><span>개인 근저당</span><b>${a.privateMortgages.length}건 · ${esc(eok(a.privateMortgages.reduce((s, m) => s + (m.maxAmount || 0), 0)))}</b></div>
+    <div><span>감정가</span><b>${esc(eok(a.appraisal))}</b></div>
+    <div><span>최저가${a.minPct ? ' (' + esc(a.minPct) + '%)' : ''}</span><b>${esc(eok(a.minPrice))}</b></div>
+    <div><span>다음 매각기일</span><b>${esc(a.next ? a.next.date : '-')}</b></div>
+  </div>
+</section>
+
+<section class="memo">
+  <h2>주요사항</h2>
+  ${a.notes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">눈에 띄는 특이사항이 없습니다.</p>'}
+</section>
+
+<section>
+  <h2>개인 근저당권자</h2>
+  ${a.privateMortgages.length ? `<div class="pms">${pm}</div>` : '<p class="meta">말소되지 않은 개인 근저당권이 없습니다.</p>'}
+</section>
+
+<section>
+  <h2>등기 권리 현황</h2>
+  <p class="meta">${esc(a.regViewed)}${a.totalClaims ? ' · 채권총액 ' + esc(a.totalClaims) : ''}${a.baseRight ? ' · 말소기준 ' + esc(a.baseRight.gubun + ' ' + a.baseRight.date + ' ' + a.baseRight.kind) : ''}</p>
+  <div class="scroll"><table><thead><tr><th>구분</th><th>성립일자</th><th>권리</th><th>권리자</th><th>금액</th><th>상태</th></tr></thead><tbody>${regRows}</tbody></table></div>
+</section>
+
+${tenants ? `<section><h2>임차인</h2><div class="scroll"><table><thead><tr><th>임차인</th><th>성립일자</th><th>권리</th><th>보증금</th><th>대항</th></tr></thead><tbody>${tenants}</tbody></table></div></section>` : ''}
+
+<section>
+  <h2>기일 내역</h2>
+  <div class="scroll"><table><thead><tr><th>회차</th><th>매각기일</th><th>최저매각금액</th><th>결과</th></tr></thead><tbody>${sched}</tbody></table></div>
+</section>
+
+<p class="foot">스피드옥션 사건정보와 등기사항증명서(열람용, ${esc(a.regViewed.replace(/.*열람일\s*:\s*/, '') || '열람일 미상')})를 ${esc(today)}에 자동 정리했습니다. 배당 예상은 경매비용·당해세·임금채권 등을 빼지 않은 단순 비교라 입찰 전에 원본 등기부와 매각물건명세서로 다시 확인하세요. 생년월일은 주민등록번호 앞자리로 추정한 값입니다.</p>
+</main></body></html>`;
+}
+
+module.exports = { render };
