@@ -4,16 +4,43 @@ const an = require('./analyze');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // NPL 수익 판정 스탬프와 기준
-function stamp(a) {
-  if (!a.npl) return '';
-  const cls = a.npl.verdict === '부적합' ? 'bad' : 'good';
-  return `<div class="stamp ${cls}" title="예상 NPL 수익 ${esc(an.eok(a.npl.profit))}"><b>${esc(a.npl.verdict)}</b><span>NPL 예상수익 ${esc(an.eok(a.npl.profit))}</span></div>`;
+// 아래 두 함수는 리포트 화면에서 매입 비율을 바꿀 때도 그대로 쓰므로 바깥 함수에 기대지 않고 eok, esc를 받는다.
+function stampHtml(n, eok, esc) {
+  const cls = n.verdict === '부적합' ? 'bad' : 'good';
+  return `<div id="nplStamp" class="stamp ${cls}" title="예상 NPL 수익 ${esc(eok(n.profit))}"><b>${esc(n.verdict)}</b><span>NPL 예상수익 ${esc(eok(n.profit))}</span></div>`;
 }
-function nplBasis(a) {
+function basisHtml(n, saleText, eok, esc) {
+  const items = n.items.map(x => `<li>을구 ${x.no}번 ${esc(x.who)}: 예상 배당 ${esc(eok(x.paid))} − 매입가 ${esc(eok(x.buy))} − 이전비용 ${esc(eok(x.fee))} = <b>${esc(eok(x.profit))}</b>${x.altProfit != null ? ` (가족 임차인 배척 시 ${esc(eok(x.altProfit))})` : ''}</li>`).join('');
+  return `<div id="nplBox" class="nplbox"><p><b>NPL 수익 판정: <span class="${n.verdict === '부적합' ? 'vbad' : 'vgood'}">${esc(n.verdict)}</span></b> (예상수익 ${esc(eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(eok(n.altProfit))}` : ''})</p><ul>${items}</ul><p class="sub">기준: 개인 근저당 채권을 예상 배당액의 ${Math.round(n.buyRate * 100)}%에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
+}
+const stamp = a => a.npl ? stampHtml(a.npl, an.eok, esc) : '';
+const saleTextOf = a => a.sim ? `${a.sim.basis} ${an.eok(a.sim.salePrice)}` : '';
+const nplBasis = a => a.npl ? basisHtml(a.npl, saleTextOf(a), an.eok, esc) : '';
+
+// 매입 비율 입력 → 매입가 카드·스탬프·판정 기준 다시 계산
+function nplScript(a) {
   if (!a.npl) return '';
-  const n = a.npl;
-  const items = n.items.map(x => `<li>을구 ${x.no}번 ${esc(x.who)}: 예상 배당 ${esc(an.eok(x.paid))} − 매입가 ${esc(an.eok(x.buy))} − 이전비용 ${esc(an.eok(x.fee))} = <b>${esc(an.eok(x.profit))}</b>${x.altProfit != null ? ` (가족 임차인 배척 시 ${esc(an.eok(x.altProfit))})` : ''}</li>`).join('');
-  return `<div class="nplbox"><p><b>NPL 수익 판정: <span class="${n.verdict === '부적합' ? 'vbad' : 'vgood'}">${esc(n.verdict)}</span></b> (예상수익 ${esc(an.eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(an.eok(n.altProfit))}` : ''})</p><ul>${items}</ul><p class="sub">기준: 개인 근저당 채권을 예상 배당액의 ${Math.round(n.buyRate * 100)}%에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(a.sim.basis)} ${esc(an.eok(a.sim.salePrice))} 기준 배당표 값입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
+  const base = a.npl.items.map(x => ({ no: x.no, who: x.who, paid: x.paid, fee: x.fee, altPaid: x.altPaid }));
+  return `<script>
+{
+const eok = ${an.eok.toString()};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+${an.nplCalc.toString()}
+${stampHtml.toString()}
+${basisHtml.toString()}
+const BASE = ${JSON.stringify(base).replace(/</g, '\\u003c')}, SALE = ${JSON.stringify(saleTextOf(a)).replace(/</g, '\\u003c')};
+const rate = document.getElementById('nplRate');
+function redraw() {
+  const r = Number(rate.value);
+  if (!(r > 0 && r <= 100)) return;
+  const n = nplCalc(BASE, r / 100);
+  document.getElementById('nplBuy').textContent = eok(n.items.reduce((t, x) => t + x.buy, 0));
+  document.getElementById('nplStamp').outerHTML = stampHtml(n, eok, esc);
+  const box = document.getElementById('nplBox'); if (box) box.outerHTML = basisHtml(n, SALE, eok, esc);
+}
+rate.addEventListener('input', redraw);
+}
+</script>`;
 }
 
 // 실거래가 (최근 N년) + 타입(전용면적) 선택
@@ -127,7 +154,7 @@ main{max-width:1040px;margin:0 auto;padding:28px 16px 64px;display:grid;gap:36px
 h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:6px 0 10px;font-weight:800}
 h2{font-size:20px;margin:0 0 12px}
 .meta{color:var(--mute);margin:0}
-.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:18px}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:18px}
 .key div{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .key div.slab{background:var(--slab);color:#101418;border-color:var(--slab)}
 .key span{display:block;font-size:13px;color:inherit;opacity:.75}
@@ -138,14 +165,15 @@ h2{font-size:20px;margin:0 0 12px}
 .memo li{color:var(--red)}
 .memo li.p{font-weight:800}
 .memo .empty{color:var(--mute)}
+.key .buy{border-color:#1f4e9c}.key .buy span{color:#1f4e9c;font-weight:700}.key .buy small{display:block;color:var(--mute);font-size:12px;margin-top:2px}.key .buy input{width:4.2em;font:inherit;font-weight:700;color:#1f4e9c;border:1px solid #1f4e9c;border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}
 .memo h3.mh{font-size:16px;margin:16px 0 8px;color:var(--ink)}.memo h3.mh:first-of-type{margin-top:4px}
 .nplbox{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}.nplbox p{margin:0 0 6px}.nplbox ul{margin:0 0 6px}.nplbox li{color:var(--ink)}
 .vbad{color:#d0021b}.vgood{color:#1f4e9c}
-section.head{position:relative;padding-right:150px}
+section.head{position:relative}section.head>p,section.head>h1{padding-right:150px}.key b{word-break:keep-all}
 .stamp{position:absolute;top:0;right:0;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .stamp.bad{color:#d0021b}.stamp.good{color:#1f4e9c}
-@media (max-width:560px){section.head{padding-right:0;padding-top:76px}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
+@media (max-width:560px){section.head{padding-top:76px}section.head>p,section.head>h1{padding-right:0}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
 .pm header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -178,6 +206,7 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
     <div><span>감정가</span><b>${esc(eok(a.appraisal))}</b></div>
     <div><span>최저가${a.minPct ? ' (' + esc(a.minPct) + '%)' : ''}</span><b>${esc(eok(a.minPrice))}</b></div>
     <div><span>예상 낙찰가</span><b>${a.pred ? esc(eok(a.pred.point)) + ' · ' + esc(a.pred.expectRound) : '-'}</b></div>
+    ${a.npl ? `<div class="buy"><span>NPL 예상 매입가</span><b id="nplBuy">${esc(eok(a.npl.items.reduce((t, x) => t + x.buy, 0)))}</b><small>예상 배당 ${esc(eok(a.npl.items.reduce((t, x) => t + x.paid, 0)))} 기준</small><small><label>매입 비율 <input id="nplRate" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(a.npl.buyRate * 100)}" aria-label="매입 비율(%)">%</label></small></div>` : ''}
   </div>
 </section>
 
@@ -225,7 +254,7 @@ ${simRows ? `<section id="dist"><h2 id="distTitle">배당표 (${esc(a.sim.basis)
 </section>
 
 <p class="foot">스피드옥션 사건정보와 등기사항증명서(열람용, ${esc(a.regViewed.replace(/.*열람일\s*:\s*/, '') || '열람일 미상')})를 ${esc(today)}에 자동 정리했습니다. 배당 예상은 경매비용·당해세·임금채권 등을 빼지 않은 단순 비교라 입찰 전에 원본 등기부와 매각물건명세서로 다시 확인하세요. 생년월일은 주민등록번호 앞자리로 추정한 값입니다.</p>
-</main>${calcScript}</body></html>`;
+</main>${calcScript}${nplScript(a)}</body></html>`;
 }
 
 module.exports = { render };

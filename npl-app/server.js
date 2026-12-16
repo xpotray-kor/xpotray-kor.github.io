@@ -102,17 +102,26 @@ async function qrSvg(text) {
   try { return await require('qrcode').toString(text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }); }
   catch (e) { return ''; }
 }
+// Tailscale(100.x.x.x) 주소가 있으면 그것을 우선 사용 (고정 주소, 어디서든 접속)
+const tailscaleUrl = () => {
+  const ip = Object.values(os.networkInterfaces()).flat().find(n => n && n.family === 'IPv4' && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(n.address));
+  return ip ? `http://${ip.address}:${PORT}` : '';
+};
 async function phonePage() {
-  if (!publicUrl) return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
-<p>아직 외부 주소가 없습니다. ${PIN ? (/^(on|1|yes)$/i.test(process.env.PUBLIC_URL || '') ? '터널을 만드는 중이거나 실패했습니다. 검은 창 메시지를 확인하고 잠시 뒤 새로고침하세요.' : '.env 에 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.') : '.env 에 ACCESS_PIN(6자리 이상)과 PUBLIC_URL=on 을 넣고 분석기를 다시 켜세요.'}</p>
-<p><a class="btn" href="/phone">새로고침</a></p><p><a href="/">검색으로 돌아가기</a></p>`);
-  const svg = await qrSvg(publicUrl);
+  const ts = PIN ? tailscaleUrl() : '';
+  const target = ts || publicUrl;
+  if (!target) return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
+<p>아직 밖에서 접속할 주소가 없습니다.</p>
+<p>${PIN ? '가장 쉬운 방법: 이 PC와 휴대폰에 Tailscale(무료)을 설치하고 같은 계정으로 로그인한 뒤 이 화면을 새로고침하세요. 고정 주소와 QR 코드가 나옵니다.' : '.env 에 ACCESS_PIN(6자리 이상)을 넣고 분석기를 다시 켜세요.'}</p>
+<p><a class="btn" href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale 받기</a></p>
+<p><a class="btn ghost" href="/phone">새로고침</a></p><p><a href="/">검색으로 돌아가기</a></p>`);
+  const svg = await qrSvg(target);
   return shell('휴대폰 연결', `<h1>휴대폰 연결</h1>
-<p>휴대폰 카메라로 QR 코드를 찍어 들어가세요. 처음 한 번 PIN을 물어봅니다.</p>
+<p>휴대폰 카메라로 QR 코드를 찍어 들어가세요. 처음 한 번 PIN을 물어봅니다.${ts ? ' 휴대폰에서 Tailscale 앱이 켜져 있어야 합니다.' : ''}</p>
 <div class="qr">${svg || '<p class="err">QR 코드를 만들지 못했습니다. 아래 주소를 직접 입력하세요.</p>'}</div>
-<p class="url"><b>${esc(publicUrl)}</b></p>
-<p><button type="button" onclick="navigator.clipboard.writeText('${esc(publicUrl)}').then(()=>this.textContent='복사했습니다')">주소 복사</button></p>
-<p>분석기를 다시 켜면 주소와 QR 코드가 바뀝니다.</p><p><a href="/">검색으로 돌아가기</a></p>`);
+<p class="url"><b>${esc(target)}</b></p>
+<p><button type="button" onclick="navigator.clipboard.writeText('${esc(target)}').then(()=>this.textContent='복사했습니다')">주소 복사</button></p>
+<p>${ts ? 'Tailscale 주소는 바뀌지 않으니 휴대폰 홈 화면에 추가해 두면 편합니다.' : '분석기를 다시 켜면 주소와 QR 코드가 바뀝니다.'}</p><p><a href="/">검색으로 돌아가기</a></p>`);
 }
 
 function choosePage(year, no, hits) {
@@ -156,6 +165,11 @@ const server = http.createServer(async (req, res) => {
     // 다른 기기(휴대폰)에서 들어오면 PIN 확인
     const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
     // 외부 주소·QR 은 이 PC에서만 (홈페이지 검색 화면이 이 PC의 분석기에 물어볼 때 포함)
+    if (url.pathname === '/tunnel-log') {
+      if (fromOutside(req)) return send(403, errorPage('이 화면은 분석기가 켜진 PC에서만 열 수 있습니다.'));
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(`외부 주소: ${publicUrl || '(없음)'}\n\n` + tunnelLog.join('\n'));
+    }
     if (url.pathname === '/phone' || url.pathname === '/public-url') {
       if (fromOutside(req)) return send(403, errorPage('이 화면은 분석기가 켜진 PC에서만 열 수 있습니다.'));
       if (url.pathname === '/phone') return send(200, await phonePage());
@@ -225,6 +239,23 @@ server.listen(PORT, HOST, () => {
 // 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
 let tunnel = null;
 let publicUrl = '';
+let tunnelLog = [];
+// 주소가 실제로 인터넷 DNS에 올라왔는지 확인 (휴대폰에서 '사이트에 연결할 수 없음' 방지). 최대 90초
+async function waitDns(url, proc) {
+  const dns = require('dns').promises;
+  const r = new dns.Resolver(); r.setServers(['1.1.1.1', '8.8.8.8']);
+  const host = new URL(url).hostname;
+  for (let i = 0; i < 18; i++) {
+    if (proc.exitCode !== null) return false;
+    try { if ((await r.resolve4(host)).length) return true; }
+    catch (e) {
+      // 공용 DNS(1.1.1.1)에 못 묻는 환경이면 PC 기본 DNS로 확인
+      if (!/ENOTFOUND|ENODATA/.test(e.code || '')) { try { await dns.lookup(host); return true; } catch (e2) { /* 아직 없음 */ } }
+    }
+    await new Promise(res => setTimeout(res, 5000));
+  }
+  return false;
+}
 // 순서: 1) http2(일반 TCP) 2) quic. 주소를 받은 뒤 실제 연결("Registered tunnel connection")이 될 때만 주소를 알림
 function startTunnel(attempt = 1) {
   const exe = ['cloudflared.exe', 'cloudflared'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f)) || 'cloudflared';
@@ -232,10 +263,11 @@ function startTunnel(attempt = 1) {
   const protocol = attempt % 2 === 1 ? 'http2' : 'quic';
   tunnel = spawn(exe, ['tunnel', '--no-autoupdate', '--protocol', protocol, '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true, cwd: __dirname });
   const me = tunnel;
-  let url = '', ready = false;
+  let url = '', ready = false, checking = false;
   const log = [];
+  tunnelLog = log;
   const announce = () => {
-    ready = true; publicUrl = url;
+    ready = true; publicUrl = url; tunnelLog = log;
     console.log('\n========================================');
     console.log(' 밖에서(LTE) 접속할 외부 주소 (PIN 필요):');
     console.log(' ' + url);
@@ -248,7 +280,7 @@ function startTunnel(attempt = 1) {
     log.push(...t.split(/\r?\n/).filter(Boolean)); if (log.length > 60) log.splice(0, log.length - 60);
     const m = t.match(/https:\/\/(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/);
     if (m && !url) url = m[0];
-    if (url && !ready && /Registered tunnel connection/i.test(t)) announce();
+    if (url && !ready && !checking && /Registered tunnel connection/i.test(t)) { checking = true; waitDns(url, me).then(ok => { if (me !== tunnel) return; if (ok) announce(); else { log.push('DNS 등록 안 됨: ' + url); console.log('외부 주소가 인터넷에 등록되지 않았습니다. 새 주소로 다시 만듭니다.'); me.kill(); } }); }
   };
   me.stdout.on('data', scan); me.stderr.on('data', scan);
   // 40초 안에 실제 연결이 안 되면 다른 방식으로 다시
@@ -258,7 +290,7 @@ function startTunnel(attempt = 1) {
     console.log(`외부 주소 연결이 되지 않습니다 (${protocol} 방식). 마지막 메시지:`);
     for (const l of log.slice(-5)) console.log('  ' + l.replace(/^\S+Z\s+/, ''));
     me.kill();
-  }, Number(process.env.TUNNEL_WAIT_MS || 40000));
+  }, Number(process.env.TUNNEL_WAIT_MS || 150000));
   me.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared.exe 실행 실패): ' + e.message));
   me.on('exit', code => {
     clearTimeout(guard);
