@@ -2,3 +2,5 @@ node_modules/
 .env
 report_*.html
 .session-secret
+cloudflared.exe
+외부주소.txt

@@ -30,6 +30,8 @@ if (PIN && !fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.rando
 const TOKEN = PIN ? crypto.createHash('sha256').update(fs.readFileSync(secretFile, 'utf8') + ':' + PIN).digest('hex') : '';
 const fails = new Map(); // ip → {n, until}
 const isLocal = ip => /^(::1|127\.|::ffff:127\.)/.test(ip || '');
+// 터널(cloudflared)을 거쳐 온 접속은 PC 안에서 온 것처럼 보이므로, 전달 헤더가 있으면 외부 접속으로 봄
+const fromOutside = req => !isLocal(req.socket.remoteAddress) || !!(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['cf-ray']);
 const hasToken = req => (req.headers.cookie || '').split(/;\s*/).includes('npl=' + TOKEN);
 
 let sa = null;
@@ -133,8 +135,9 @@ const server = http.createServer(async (req, res) => {
   const send = (code, html) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html); };
   try {
     // 다른 기기(휴대폰)에서 들어오면 PIN 확인
-    const ip = req.socket.remoteAddress;
-    if (!isLocal(ip) && url.pathname !== '/health') {
+    const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
+    if (fromOutside(req) && url.pathname !== '/health') {
+      if (!PIN) return send(403, errorPage('외부 접속은 .env 에 ACCESS_PIN 을 넣어야 열립니다.'));
       if (url.pathname === '/login' && req.method === 'POST') {
         const f = fails.get(ip) || { n: 0, until: 0 };
         if (f.until > Date.now()) return send(429, pinPage('입력 실패가 많아 10분 동안 잠겼습니다.'));
@@ -182,6 +185,32 @@ server.listen(PORT, HOST, () => {
     console.log('휴대폰에서 접속할 주소 (PIN 필요):');
     for (const a of ips) console.log(`  http://${a}:${PORT}` + (a.startsWith('100.') ? '   ← Tailscale (밖에서도 접속)' : '   ← 같은 와이파이'));
   } else console.log('휴대폰에서 쓰려면 .env 에 ACCESS_PIN=숫자 를 넣고 다시 실행하세요.');
+  if (PIN && /^(on|1|yes)$/i.test(process.env.PUBLIC_URL || '')) startTunnel();
   if (!process.env.SPEEDAUCTION_ID || !process.env.SPEEDAUCTION_PW) console.log('주의: .env 파일에 SPEEDAUCTION_ID / SPEEDAUCTION_PW 를 넣어 주세요.');
 });
+// 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
+let tunnel = null;
+function startTunnel() {
+  const exe = ['cloudflared.exe', 'cloudflared'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f)) || 'cloudflared';
+  const { spawn } = require('child_process');
+  tunnel = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true });
+  let shown = false;
+  const scan = buf => {
+    const m = String(buf).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+    if (m && !shown) {
+      shown = true;
+      console.log('\n========================================');
+      console.log(' 밖에서(LTE) 접속할 외부 주소 (PIN 필요):');
+      console.log(' ' + m[0]);
+      console.log(' 분석기를 다시 켜면 주소가 바뀝니다.');
+      console.log('========================================\n');
+      fs.writeFileSync(path.join(__dirname, '외부주소.txt'), m[0] + '\r\n');
+    }
+  };
+  tunnel.stdout.on('data', scan); tunnel.stderr.on('data', scan);
+  tunnel.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared 없음?): ' + e.message));
+  tunnel.on('exit', c => { if (!shown) console.log('외부 주소 터널이 종료됐습니다. 코드 ' + c); });
+}
+process.on('exit', () => { if (tunnel) tunnel.kill(); });
+
 process.on('SIGINT', async () => { if (sa) await sa.close().catch(() => {}); process.exit(0); });
