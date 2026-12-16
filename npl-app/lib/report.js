@@ -4,8 +4,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 function render(a, opts = {}) {
   const { eok, won } = a;
   const today = new Date(a.generatedAt.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
-  const pNotes = a.notes.filter(n => n.level === 'private');
-  const oNotes = a.notes.filter(n => n.level === 'normal');
+  const aNotes = a.notes.filter(n => n.level === 'auction');
+  const nNotes = a.notes.filter(n => n.level === 'npl').sort((x, y) => /예상 배당/.test(y.text) - /예상 배당/.test(x.text));
   const title = `${a.caseNo} 권리분석`;
 
   const pm = a.privateMortgages.map(m => `
@@ -58,7 +58,8 @@ h2{font-size:20px;margin:0 0 12px}
 .memo h2{color:var(--red)}
 .memo ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
 .memo li{color:var(--red)}
-.memo li.p{font-weight:800}
+.memo h3{font-size:15px;margin:14px 0 6px;color:var(--ink)}.memo h3:first-of-type{margin-top:0}
+.memo ul.npl li{font-weight:800}
 .memo .empty{color:var(--mute)}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
@@ -103,7 +104,10 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
 
 <section class="memo">
   <h2>주요사항</h2>
-  ${a.notes.length ? `<ul>${pNotes.map(n => `<li class="p">${esc(n.text)}</li>`).join('')}${oNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">눈에 띄는 특이사항이 없습니다.</p>'}
+  <h3>경매 권리상 문제</h3>
+  ${aNotes.length ? `<ul>${aNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">매수인이 떠안을 권리상 문제는 보이지 않습니다.</p>'}
+  <h3>NPL 관점 쟁점</h3>
+  ${a.privateMortgages.length ? (nNotes.length ? `<ul class="npl">${nNotes.map(n => `<li>${esc(n.text)}</li>`).join('')}</ul>` : '<p class="empty">다툼의 여지가 보이지 않습니다.</p>') : '<p class="empty">말소되지 않은 개인 근저당이 없습니다.</p>'}
 </section>
 
 <section>
