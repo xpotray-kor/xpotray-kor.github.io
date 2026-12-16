@@ -178,6 +178,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') console.log(`이미 다른 창에서 분석기가 실행 중입니다 (포트 ${PORT}). 기존 검은 창을 쓰거나 닫고 다시 실행하세요.`);
+  else console.log('분석기를 시작하지 못했습니다: ' + e.message);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
   console.log(`NPL 분석기 실행 중: http://localhost:${PORT}`);
   if (PIN) {
@@ -190,13 +195,18 @@ server.listen(PORT, HOST, () => {
 });
 // 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
 let tunnel = null;
-function startTunnel() {
+function startTunnel(attempt = 1) {
   const exe = ['cloudflared.exe', 'cloudflared'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f)) || 'cloudflared';
   const { spawn } = require('child_process');
-  tunnel = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true });
+  // 2번째 시도부터는 UDP(QUIC) 대신 일반 HTTPS(http2)로 연결 (회사·공유기에서 UDP가 막힌 경우)
+  const args = ['tunnel', '--no-autoupdate', ...(attempt > 1 ? ['--protocol', 'http2'] : []), '--url', `http://127.0.0.1:${PORT}`];
+  tunnel = spawn(exe, args, { windowsHide: true, cwd: __dirname });
   let shown = false;
+  const log = [];
   const scan = buf => {
-    const m = String(buf).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+    const t = String(buf);
+    log.push(...t.split(/\r?\n/).filter(Boolean)); if (log.length > 40) log.splice(0, log.length - 40);
+    const m = t.match(/https:\/\/(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/);
     if (m && !shown) {
       shown = true;
       console.log('\n========================================');
@@ -208,8 +218,15 @@ function startTunnel() {
     }
   };
   tunnel.stdout.on('data', scan); tunnel.stderr.on('data', scan);
-  tunnel.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared 없음?): ' + e.message));
-  tunnel.on('exit', c => { if (!shown) console.log('외부 주소 터널이 종료됐습니다. 코드 ' + c); });
+  tunnel.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared.exe 실행 실패): ' + e.message));
+  tunnel.on('exit', code => {
+    if (shown) return console.log('외부 주소 터널이 끊겼습니다. 분석기를 다시 켜 주세요.');
+    fs.writeFileSync(path.join(__dirname, 'tunnel-log.txt'), log.join('\r\n'));
+    console.log(`외부 주소 터널이 종료됐습니다 (코드 ${code}, ${attempt}번째 시도). 마지막 메시지:`);
+    for (const l of log.slice(-8)) console.log('  ' + l.replace(/^\S+Z\s+/, ''));
+    if (attempt < 2) { console.log('다른 방식으로 한 번 더 시도합니다...'); setTimeout(() => startTunnel(attempt + 1), 2000); }
+    else console.log('자세한 내용은 분석기 폴더의 tunnel-log.txt 에 저장했습니다. 로비에게 보내 주세요.');
+  });
 }
 process.on('exit', () => { if (tunnel) tunnel.kill(); });
 
