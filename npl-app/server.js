@@ -225,42 +225,52 @@ server.listen(PORT, HOST, () => {
 // 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
 let tunnel = null;
 let publicUrl = '';
+// 순서: 1) http2(일반 TCP) 2) quic. 주소를 받은 뒤 실제 연결("Registered tunnel connection")이 될 때만 주소를 알림
 function startTunnel(attempt = 1) {
   const exe = ['cloudflared.exe', 'cloudflared'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f)) || 'cloudflared';
   const { spawn } = require('child_process');
-  // 2번째 시도부터는 UDP(QUIC) 대신 일반 HTTPS(http2)로 연결 (회사·공유기에서 UDP가 막힌 경우)
-  const args = ['tunnel', '--no-autoupdate', ...(attempt > 1 ? ['--protocol', 'http2'] : []), '--url', `http://127.0.0.1:${PORT}`];
-  tunnel = spawn(exe, args, { windowsHide: true, cwd: __dirname });
-  let shown = false;
+  const protocol = attempt % 2 === 1 ? 'http2' : 'quic';
+  tunnel = spawn(exe, ['tunnel', '--no-autoupdate', '--protocol', protocol, '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true, cwd: __dirname });
+  const me = tunnel;
+  let url = '', ready = false;
   const log = [];
+  const announce = () => {
+    ready = true; publicUrl = url;
+    console.log('\n========================================');
+    console.log(' 밖에서(LTE) 접속할 외부 주소 (PIN 필요):');
+    console.log(' ' + url);
+    console.log(' 분석기 검색 화면의 [휴대폰 연결] 버튼에서 QR 코드로도 볼 수 있습니다.');
+    console.log('========================================\n');
+    fs.writeFileSync(path.join(__dirname, '외부주소.txt'), url + '\r\n');
+  };
   const scan = buf => {
     const t = String(buf);
-    log.push(...t.split(/\r?\n/).filter(Boolean)); if (log.length > 40) log.splice(0, log.length - 40);
+    log.push(...t.split(/\r?\n/).filter(Boolean)); if (log.length > 60) log.splice(0, log.length - 60);
     const m = t.match(/https:\/\/(?!api\.)[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com/);
-    if (m && !shown) {
-      shown = true;
-      console.log('\n========================================');
-      console.log(' 밖에서(LTE) 접속할 외부 주소 (PIN 필요):');
-      console.log(' ' + m[0]);
-      console.log(' 분석기를 다시 켜면 주소가 바뀝니다.');
-      console.log('========================================\n');
-      publicUrl = m[0];
-      fs.writeFileSync(path.join(__dirname, '외부주소.txt'), m[0] + '\r\n');
-    }
+    if (m && !url) url = m[0];
+    if (url && !ready && /Registered tunnel connection/i.test(t)) announce();
   };
-  tunnel.stdout.on('data', scan); tunnel.stderr.on('data', scan);
-  tunnel.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared.exe 실행 실패): ' + e.message));
-  tunnel.on('exit', code => {
-    if (shown) {
+  me.stdout.on('data', scan); me.stderr.on('data', scan);
+  // 40초 안에 실제 연결이 안 되면 다른 방식으로 다시
+  const guard = setTimeout(() => {
+    if (ready || me !== tunnel) return;
+    fs.writeFileSync(path.join(__dirname, 'tunnel-log.txt'), log.join('\r\n'));
+    console.log(`외부 주소 연결이 되지 않습니다 (${protocol} 방식). 마지막 메시지:`);
+    for (const l of log.slice(-5)) console.log('  ' + l.replace(/^\S+Z\s+/, ''));
+    me.kill();
+  }, Number(process.env.TUNNEL_WAIT_MS || 40000));
+  me.on('error', e => console.log('외부 주소를 만들지 못했습니다 (cloudflared.exe 실행 실패): ' + e.message));
+  me.on('exit', code => {
+    clearTimeout(guard);
+    if (me !== tunnel) return;
+    if (ready) {
       publicUrl = '';
-      console.log('외부 주소 터널이 끊겼습니다. 10초 뒤 새 주소로 다시 연결합니다. 휴대폰 연결 버튼에서 새 주소를 확인하세요.');
+      console.log('외부 주소 터널이 끊겼습니다. 10초 뒤 새 주소로 다시 연결합니다.');
       return setTimeout(() => startTunnel(1), 10000);
     }
     fs.writeFileSync(path.join(__dirname, 'tunnel-log.txt'), log.join('\r\n'));
-    console.log(`외부 주소 터널이 종료됐습니다 (코드 ${code}, ${attempt}번째 시도). 마지막 메시지:`);
-    for (const l of log.slice(-8)) console.log('  ' + l.replace(/^\S+Z\s+/, ''));
-    if (attempt < 2) { console.log('다른 방식으로 한 번 더 시도합니다...'); setTimeout(() => startTunnel(attempt + 1), 2000); }
-    else console.log('자세한 내용은 분석기 폴더의 tunnel-log.txt 에 저장했습니다. 로비에게 보내 주세요.');
+    if (attempt < 4) { console.log(`외부 주소 다시 시도 (${attempt + 1}번째)...`); return setTimeout(() => startTunnel(attempt + 1), 3000); }
+    console.log('외부 주소를 만들지 못했습니다. 분석기 폴더의 tunnel-log.txt 를 로비에게 보내 주세요. 같은 와이파이 주소는 계속 쓸 수 있습니다.');
   });
 }
 process.on('exit', () => { if (tunnel) tunnel.kill(); });
