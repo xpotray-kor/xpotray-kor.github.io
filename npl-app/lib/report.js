@@ -20,11 +20,20 @@ function basisHtml(n, saleText, eok, esc) {
   const head = own.length > 1
     ? `<p><b>근저당별 판정</b>: 개인 근저당 ${own.length}건 중 가장 나은 것은 <b>을구 ${n.best.no}번 (<span class="${vcls(n.best.verdict)}">${esc(n.best.verdict)}</span>, 예상수익 ${esc(eok(n.best.profit))})</b>. 모두 사면 합계 ${esc(eok(n.profit))}.</p>`
     : `<p><b>판정: <span class="${vcls(n.verdict)}">${esc(n.verdict)}</span></b> (예상수익 ${esc(eok(n.profit))}${n.altProfit != null ? `, 가족 임차인 배척 시 ${esc(eok(n.altProfit))}` : ''})</p>`;
-  return `<div id="nplBox" class="nplbox">${head}<div class="scroll"><table class="npltab"><thead><tr><th>배당순위</th><th>근저당</th><th>근저당권자</th><th>채권최고액</th><th>예상 배당 <small>(회수율)</small></th><th>매입가</th><th>이전비용</th><th>예상수익</th><th>판정</th><th>손실 시작 낙찰가</th></tr></thead><tbody>${rows}</tbody></table></div><p class="sub">기준: 각 개인 근저당 채권을 예상 배당액에 근저당별 매입 비율(표의 매입가 옆 %)을 곱한 값에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 손실 시작 낙찰가는 이 근저당이 채권최고액을 다 받지 못하기 시작하는 매각가입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
+  return `<div id="nplBox" class="nplbox">${head}<div class="scroll"><table class="npltab"><thead><tr><th>배당순위</th><th>근저당</th><th>근저당권자</th><th>채권최고액</th><th>예상 배당 <small>(회수율)</small></th><th>매입가</th><th>이전비용</th><th>예상수익</th><th>판정</th><th>손실 시작 낙찰가</th></tr></thead><tbody>${rows}</tbody></table></div><p class="sub">기준: 각 개인 근저당 채권을 예상 배당액에 근저당별 매입 비율(표의 매입가 옆 %)을 곱한 값에 사서 배당으로 회수한다고 가정. 이전비용은 채권최고액의 0.24%(등록면허세·교육세)와 법무사 등 30만원. 배당은 ${esc(saleText)} 기준 배당표 값입니다. 추정 원금은 채권최고액이 보통 원금의 100~130%로 설정되는 점을 감안해 채권최고액÷1.3~채권최고액으로 잡았습니다. 손실 시작 낙찰가는 이 근저당이 채권최고액을 다 받지 못하기 시작하는 매각가입니다. 500만원 미만 부적합, 500만~2,000만원 적합, 2,000만원 이상 적극추천.</p></div>`;
+}
+// 예상 배당이 채권최고액·추정 원금의 몇 %인지 (채권최고액은 보통 원금의 100~130%로 설정)
+function ratioHtml(x, eok, esc) {
+  if (!x.maxAmount) return '';
+  const pct = v => Math.round(v * 100) + '%';
+  const lo = Math.round(x.maxAmount / 1.3 / 1e4) * 1e4, hi = x.maxAmount;
+  const pLo = x.paid / hi, pHi = x.paid / lo;
+  const tag = pLo >= 1 ? '원금 전액 회수' : pHi >= 1 ? '원금 전액 회수 가능성 있음' : '원금 일부만 회수';
+  return `<span class="ratio">채권최고액 ${esc(eok(x.maxAmount))} 대비 <b>${pct(x.paid / x.maxAmount)}</b> · 추정 원금 ${esc(eok(lo))}~${esc(eok(hi))} 대비 <b>${pct(pLo)}~${pct(pHi)}</b> <em class="${pLo >= 1 ? 'ok' : pHi >= 1 ? 'mid' : 'no'}">${tag}</em></span>`;
 }
 function buyListHtml(n, eok, esc) {
   const own = n.items.filter(x => x.private !== false);
-  return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)} <em id="nplV${x.no}" class="mini ${x.verdict === '부적합' ? 'bad' : 'good'}">${esc(x.verdict)} · ${esc(eok(x.profit))}</em>${x.full ? '<em class="fullb">채권 전액 회수 가능</em>' : ''}</span><span class="fx">예상 배당 ${esc(eok(x.paid))} × 매입 비율 <input class="nplRate" data-no="${x.no}" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(x.rate * 100)}" aria-label="을구 ${x.no}번 매입 비율(%)">% = <b id="nplBuy${x.no}">${esc(eok(x.buy))}</b></span></li>`).join('')}</ul>`;
+  return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)} <em id="nplV${x.no}" class="mini ${x.verdict === '부적합' ? 'bad' : 'good'}">${esc(x.verdict)} · ${esc(eok(x.profit))}</em>${x.full ? '<em class="fullb">채권 전액 회수 가능</em>' : ''}</span><span class="fx">예상 배당 ${esc(eok(x.paid))} × 매입 비율 <input class="nplRate" data-no="${x.no}" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(x.rate * 100)}" aria-label="을구 ${x.no}번 매입 비율(%)">% = <b id="nplBuy${x.no}">${esc(eok(x.buy))}</b></span>${ratioHtml(x, eok, esc)}</li>`).join('')}</ul>`;
 }
 // 상단 큰 글씨: 예상 배당으로 채권최고액 전액을 받는 개인 근저당
 function fullHead(a) {
@@ -50,6 +59,7 @@ ${an.nplCalc.toString()}
 ${stampHtml.toString()}
 ${basisHtml.toString()}
 ${buyListHtml.toString()}
+${ratioHtml.toString()}
 const BASE = ${JSON.stringify(base).replace(/</g, '\\u003c')}, SALE = ${JSON.stringify(saleTextOf(a)).replace(/</g, '\\u003c')};
 const inputs = [...document.querySelectorAll('.nplRate')];
 function redraw() {
@@ -213,7 +223,7 @@ section.head{position:relative}section.head>p,section.head>h1{padding-right:150p
 .stamps{position:absolute;top:0;right:0;display:flex;flex-direction:column;align-items:flex-end;gap:8px}.stamp{position:relative;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .stamp.bad{color:var(--red)}.stamp.good{color:var(--blue)}.stamp.sm{padding:6px 10px}.stamp.sm b{font-size:20px}.stamp.sm span{font-size:11px}
-.fullhead{position:absolute;top:22px;right:200px;margin:0;color:var(--red);font-size:26px;font-weight:800;letter-spacing:.04em;white-space:nowrap}.fullhead small{font-size:15px;font-weight:700}@media(max-width:900px){.fullhead{position:static;margin:0 0 6px;font-size:22px}}.fullb{font-style:normal;font-weight:800;font-size:12px;color:#fff;background:light-dark(#059669,#10b981);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap;vertical-align:1px}.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
+.ratio{display:block;width:100%;font-size:13px;color:var(--mute);margin-top:2px}#nplBuyList .ratio b{color:var(--ink);font-size:inherit;margin:0}.ratio em{font-style:normal;font-weight:700;margin-left:4px}.ratio em.ok{color:light-dark(#059669,#34d399)}.ratio em.mid{color:light-dark(#b45309,#fbbf24)}.ratio em.no{color:var(--red)}.fullhead{position:absolute;top:22px;right:200px;margin:0;color:var(--red);font-size:26px;font-weight:800;letter-spacing:.04em;white-space:nowrap}.fullhead small{font-size:15px;font-weight:700}@media(max-width:900px){.fullhead{position:static;margin:0 0 6px;font-size:22px}}.fullb{font-style:normal;font-weight:800;font-size:12px;color:#fff;background:light-dark(#059669,#10b981);border-radius:6px;padding:1px 8px;margin-left:6px;white-space:nowrap;vertical-align:1px}.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
 @media (max-width:560px){section.head{padding-top:76px}.stamps{flex-direction:row}section.head>p,section.head>h1{padding-right:0}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
