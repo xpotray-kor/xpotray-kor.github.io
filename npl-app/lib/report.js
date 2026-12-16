@@ -1,6 +1,7 @@
 // 분석 결과 → 한 장짜리 HTML 리포트
 const st = require('./smalltenant');
 const an = require('./analyze');
+const theme = require('./theme');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // NPL 수익 판정 스탬프와 기준
@@ -159,11 +160,12 @@ document.getElementById('calcReset').addEventListener('click', () => { input.val
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
+${theme.HEAD}
 <meta name="claude:search" content="경매 사건 한 건의 권리분석 리포트입니다. 등기부상 개인 근저당권과 매수 전 확인할 주요사항을 빨간 글씨로 정리하고, 등기 권리 현황과 기일 내역을 표로 보여줍니다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5a6470,#9aa5b1);--line:light-dark(#e3e7eb,#262d35);--slab:#ffd84a;--red:light-dark(#d0021b,#ff5a5f);--soft:light-dark(#f5f7f9,#171c22)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5a6470,#9aa5b1);--line:light-dark(#e3e7eb,#262d35);--slab:#ffd84a;--red:light-dark(#d0021b,#ff5a5f);--soft:light-dark(#f5f7f9,#171c22);--blue:light-dark(#1f4e9c,#8fb4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}${theme.CSS}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
 main{max-width:1040px;margin:0 auto;padding:28px 16px 64px;display:grid;gap:36px}
@@ -181,17 +183,17 @@ h2{font-size:20px;margin:0 0 12px}
 .memo li{color:var(--red)}
 .memo li.p{font-weight:800}
 .memo .empty{color:var(--mute)}
-.buyband{margin-top:10px;border:1px solid #1f4e9c;border-radius:10px;padding:12px 14px}.bbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:6px}.bbhead b{color:#1f4e9c}.bbhead label{font-size:14px}.bbhead small{color:var(--mute);font-size:12px}.buyband input{width:4.2em;font:inherit;font-weight:700;color:#1f4e9c;border:1px solid #1f4e9c;border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}#nplBuyList{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}#nplBuyList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;background:var(--soft);border-radius:8px}#nplBuyList .who{font-size:14px;width:100%}#nplBuyList .fx{font-size:15px}#nplBuyList b{font-size:22px;margin-left:2px}#nplBuyList small{color:var(--mute);font-size:13px}
+.buyband{margin-top:10px;border:1px solid var(--blue);border-radius:10px;padding:12px 14px}.bbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:6px}.bbhead b{color:var(--blue)}.bbhead label{font-size:14px}.bbhead small{color:var(--mute);font-size:12px}.buyband input{width:4.2em;font:inherit;font-weight:700;color:var(--blue);border:1px solid var(--blue);border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}#nplBuyList{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}#nplBuyList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;background:var(--soft);border-radius:8px}#nplBuyList .who{font-size:14px;width:100%}#nplBuyList .fx{font-size:15px}#nplBuyList b{font-size:22px;margin-left:2px}#nplBuyList small{color:var(--mute);font-size:13px}
 .memo h3.mh{font-size:16px;margin:16px 0 8px;color:var(--ink)}.memo h3.mh:first-of-type{margin-top:4px}
 .nplbox{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}.nplbox p{margin:0 0 6px}.nplbox ul{margin:0 0 6px}.nplbox li{color:var(--ink)}
-.vbad{color:#d0021b}.vgood{color:#1f4e9c}
+.vbad{color:var(--red)}.vgood{color:var(--blue)}
 .npltab{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}.npltab th,.npltab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}.npltab th{font-size:12px;color:var(--mute);white-space:nowrap}.npltab td.n{text-align:right;white-space:nowrap}.npltab tr.inst td{color:var(--mute)}.npltab small{font-size:11px;color:var(--mute)}
-.pmnpl{margin:10px 0 4px;padding:8px 10px;border-left:3px solid #1f4e9c;background:var(--bg);border-radius:6px;font-size:14px}.pmnpl small{color:var(--mute)}
+.pmnpl{margin:10px 0 4px;padding:8px 10px;border-left:3px solid var(--blue);background:var(--bg);border-radius:6px;font-size:14px}.pmnpl small{color:var(--mute)}
 section.head{position:relative}section.head>p,section.head>h1{padding-right:150px}.key b{word-break:keep-all}
 .stamps{position:absolute;top:0;right:0;display:flex;flex-direction:column;align-items:flex-end;gap:8px}.stamp{position:relative;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
-.stamp.bad{color:#d0021b}.stamp.good{color:#1f4e9c}.stamp.sm{padding:6px 10px}.stamp.sm b{font-size:20px}.stamp.sm span{font-size:11px}
-.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:#d0021b}.mini.good{color:#1f4e9c}
+.stamp.bad{color:var(--red)}.stamp.good{color:var(--blue)}.stamp.sm{padding:6px 10px}.stamp.sm b{font-size:20px}.stamp.sm span{font-size:11px}
+.mini{font-style:normal;font-weight:800;font-size:12px;border:2px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;white-space:nowrap}.mini.bad{color:var(--red)}.mini.good{color:var(--blue)}
 @media (max-width:560px){section.head{padding-top:76px}.stamps{flex-direction:row}section.head>p,section.head>h1{padding-right:0}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
@@ -211,7 +213,7 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.prow td{color:var(--red);font-weight:800}
 td.red,b.red{color:var(--red)}.tag{font-size:12px;color:var(--red);border:1px solid var(--red);border-radius:4px;padding:0 4px}td.base{font-weight:800}
-.basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.calc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.calc label{font-weight:700;font-size:15px}.calc .inp{display:flex;align-items:center;gap:6px}.calc input{font:inherit;font-size:16px;width:12em;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}.calc button{font:inherit;font-weight:700;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:#1f4e9c;color:#fff;cursor:pointer}.calc button.ghost{background:#3a3f45}.calc select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}.calc :focus-visible{outline:2px solid var(--red);outline-offset:2px}.foot{color:var(--mute);font-size:13px}
+.basis{margin:12px 0;padding-left:1.2em;color:var(--mute);display:grid;gap:4px}.calc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.calc label{font-weight:700;font-size:15px}.calc .inp{display:flex;align-items:center;gap:6px}.calc input{font:inherit;font-size:16px;width:12em;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}.calc button{font:inherit;font-weight:700;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:var(--blue);color:#fff;cursor:pointer}.calc button.ghost{background:#3a3f45}.calc select{font:inherit;font-size:16px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}.calc :focus-visible{outline:2px solid var(--red);outline-offset:2px}.foot{color:var(--mute);font-size:13px}
 @media(max-width:600px){table{font-size:13px}}
 </style></head><body><main>
 ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit">← 다른 사건 검색</a></p>` : ''}
@@ -273,7 +275,7 @@ ${simRows ? `<section id="dist"><h2 id="distTitle">배당표 (${esc(a.sim.basis)
 </section>
 
 <p class="foot">스피드옥션 사건정보와 등기사항증명서(열람용, ${esc(a.regViewed.replace(/.*열람일\s*:\s*/, '') || '열람일 미상')})를 ${esc(today)}에 자동 정리했습니다. 배당 예상은 경매비용·당해세·임금채권 등을 빼지 않은 단순 비교라 입찰 전에 원본 등기부와 매각물건명세서로 다시 확인하세요. 생년월일은 주민등록번호 앞자리로 추정한 값입니다.</p>
-</main>${calcScript}${nplScript(a)}</body></html>`;
+</main>${theme.BUTTON}${calcScript}${nplScript(a)}</body></html>`;
 }
 
 module.exports = { render };
