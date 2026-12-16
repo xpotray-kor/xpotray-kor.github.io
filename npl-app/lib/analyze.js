@@ -7,15 +7,19 @@ const BUY_RATE = 0.8;
 // 개인 근저당 NPL 수익 계산 (리포트 화면에서도 그대로 씀: 다른 함수에 기대지 않음)
 function nplCalc(base, rate) {
   const buyOf = paid => Math.round(paid * rate / 1e4) * 1e4;
+  const verdictOf = p => p < 5e6 ? '부적합' : p < 2e7 ? '적합' : '적극추천';
   const items = base.map(x => {
     const buy = buyOf(x.paid);
-    return { ...x, buy, profit: x.paid - buy - x.fee, altProfit: x.altPaid != null ? x.altPaid - buyOf(x.altPaid) - x.fee : null };
+    const profit = x.paid - buy - x.fee;
+    return { ...x, buy, profit, verdict: verdictOf(profit), altProfit: x.altPaid != null ? x.altPaid - buyOf(x.altPaid) - x.fee : null };
   });
-  const profit = items.reduce((s, x) => s + x.profit, 0);
+  const own = items.filter(x => x.private !== false);
+  const best = own.reduce((b, x) => (!b || x.profit > b.profit ? x : b), null);
+  const profit = own.reduce((s, x) => s + x.profit, 0);
   return {
-    buyRate: rate, items, profit,
-    altProfit: items.some(x => x.altProfit != null) ? items.reduce((s, x) => s + (x.altProfit != null ? x.altProfit : x.profit), 0) : null,
-    verdict: profit < 5e6 ? '부적합' : profit < 2e7 ? '적합' : '적극추천',
+    buyRate: rate, items, profit, best, count: own.length,
+    altProfit: own.some(x => x.altProfit != null) ? own.reduce((s, x) => s + (x.altProfit != null ? x.altProfit : x.profit), 0) : null,
+    verdict: own.length > 1 ? best.verdict : verdictOf(profit),
   };
 }
 
@@ -157,12 +161,21 @@ function analyze({ detail, registries, listing, comps = [], tradeHistory = null 
   // NPL 수익 판정: 개인 근저당 채권을 사서 배당으로 회수한다고 보고
   // 수익 = 예상 배당 − 채권 매입가(예상 배당의 BUY_RATE, 기본 80%) − 근저당 이전비용(채권최고액 0.24% + 법무사 등 30만원)
   // 리포트 화면에서 비율을 바꾸면 같은 nplCalc로 다시 계산한다.
-  const nplBase = privateMortgages.map(pm => {
-    const got = sim.rows.find(r => r.key === 'm' + pm.no);
-    const alt = simNoFamily && simNoFamily.rows.find(r => r.key === 'm' + pm.no);
-    const fee = Math.round(((pm.maxAmount || 0) * 0.0024 + 300000) / 1e4) * 1e4;
-    return { no: pm.no, who: pm.people.map(p => p.name).join(', '), paid: got ? got.paid : 0, fee, altPaid: alt ? alt.paid : null };
-  });
+  // 근저당마다 따로 분석 (개인 근저당이 판정 대상, 기관 근저당은 참고용으로 같은 기준 계산)
+  const nplBase = mortgages.map(m => {
+    const got = sim.rows.find(r => r.key === 'm' + m.no);
+    if (!got) return null;
+    const alt = simNoFamily && simNoFamily.rows.find(r => r.key === 'm' + m.no);
+    const fee = Math.round(((m.maxAmount || 0) * 0.0024 + 300000) / 1e4) * 1e4;
+    const before = sim.rows.slice(0, sim.rows.indexOf(got)).reduce((t, r) => t + r.claim, 0);
+    const people = m.holders.filter(h => h.individual);
+    return {
+      no: m.no, who: m.holders.map(h => h.name).join(', '), private: people.length > 0,
+      rank: sim.rows.indexOf(got) + 1, date: m.date, maxAmount: m.maxAmount || 0, before,
+      breakEven: before + (m.maxAmount || 0) + sim.cost,
+      paid: got.paid, fee, altPaid: alt ? alt.paid : null,
+    };
+  }).filter(Boolean);
   const npl = privateMortgages.length ? nplCalc(nplBase, BUY_RATE) : null;
   if (npl) {
     add('private', `개인 근저당의 실제 채권액은 채권최고액보다 적은 경우가 많습니다(보통 원금의 120~130%로 설정). 매입 전 채권계산서·차용증·이자 약정으로 실제 청구 가능액을 확인해야 하고, 그보다 많이 배당받을 수는 없습니다.`);
