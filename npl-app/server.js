@@ -80,7 +80,7 @@ form,.list{border:1px solid var(--line);border-radius:14px;padding:20px;display:
 button,.btn{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:var(--acc-ink);cursor:pointer;text-decoration:none;display:flex;align-items:center;justify-content:center}
 :focus-visible{outline:2px solid var(--red);outline-offset:2px}.err{color:var(--red);min-height:1.4em;margin:0}
 .list a{display:block;padding:14px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}.list a:hover{border-color:var(--ink)}.list small{display:block;color:var(--mute)}
-.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}.qr{background:#fff;border-radius:14px;padding:12px;max-width:320px;margin:8px auto}.qr svg{display:block;width:100%;height:auto}.url{text-align:center;word-break:break-all}
+.ttl{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.ttl h1{margin:0 0 8px}.pbtn{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:13px;font-weight:700;line-height:1;padding:7px 12px;min-height:32px;border:0;border-radius:999px;background:#38bdf8;color:#05324a;text-decoration:none;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.12);white-space:nowrap;width:auto}.pbtn:hover{background:#7dd3fc}.pbtn:focus-visible{outline:2px solid #0284c7;outline-offset:2px}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}.qr{background:#fff;border-radius:14px;padding:12px;max-width:320px;margin:8px auto}.qr svg{display:block;width:100%;height:auto}.url{text-align:center;word-break:break-all}
 .spin{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}`;
 
 const shell = (title, body) => `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body><main>${body}</main></body></html>`;
@@ -89,12 +89,12 @@ function searchPage(err = '', year = '', no = '', local = false) {
   const y0 = new Date().getFullYear();
   const years = Array.from({ length: y0 - 1999 }, (_, i) => y0 - i).map(y => `<option${String(y) === year ? ' selected' : ''}>${y}</option>`).join('');
   return shell('NPL 분석기 · 사건 검색', `
-<h1>경매사건 검색</h1><p>사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
+${local ? `<div class="ttl"><h1>경매사건 검색</h1><a class="pbtn" href="/phone" title="휴대폰에서 쓸 외부 주소와 QR 코드 보기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>휴대폰 연결</a></div>` : '<h1>경매사건 검색</h1>'}<p>사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
 <form action="/analyze" method="get">
   <div class="case"><select name="year" aria-label="사건 연도">${years}</select><b>타경</b><input name="no" value="${esc(no)}" inputmode="numeric" pattern="[0-9]*" maxlength="7" placeholder="예: 12345" aria-label="사건번호" required autofocus></div>
   <p class="err" role="alert">${esc(err)}</p>
   <button type="submit">검색</button>
-</form>${local ? '<p style="margin-top:16px"><a class="btn ghost" href="/phone">휴대폰 연결</a></p>' : ''}`);
+</form>`);
 }
 
 // 휴대폰 연결: 외부 주소와 QR 코드 (PC에서만 열림)

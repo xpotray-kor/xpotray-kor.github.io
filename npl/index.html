@@ -40,12 +40,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}dialog h2{margin:0 0 8px;font-size:1
 .qr{background:#fff;border-radius:12px;padding:10px;margin:10px auto;max-width:280px}.qr svg{display:block;width:100%;height:auto}.purl{word-break:break-all;text-align:center;font-weight:700}
 details.hint summary{cursor:pointer;font-weight:600;color:var(--fg);min-height:44px;display:flex;align-items:center}
 details.hint button{padding:0 18px}
+.ttl{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.ttl h1{margin:0}.pbtn{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:13px;font-weight:700;line-height:1;padding:7px 12px;min-height:32px;border:0;border-radius:999px;background:#38bdf8;color:#05324a;text-decoration:none;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.12);white-space:nowrap;width:auto}.pbtn:hover{background:#7dd3fc}.pbtn:focus-visible{outline:2px solid #0284c7;outline-offset:2px}
 </style>
 </head>
 <body>
 <main class="wrap">
   <p class="eyebrow">NPL 자동 분석기 · 테스트</p>
-  <h1>경매사건 검색</h1>
+  <div class="ttl"><h1>경매사건 검색</h1><button type="button" id="phoneBtn" class="pbtn" title="휴대폰에서 쓸 외부 주소와 QR 코드 보기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>휴대폰 연결</button></div>
   <p class="lede">사건 연도를 고르고 사건번호를 입력한 뒤 검색을 누르세요.</p>
 
   <form id="searchForm" novalidate>
@@ -60,7 +61,6 @@ details.hint button{padding:0 18px}
   </form>
 
   <p class="hint">검색을 누르면 PC에서 켜 둔 NPL 분석기로 넘어가 권리분석 페이지가 열립니다. 분석기가 꺼져 있으면 페이지가 열리지 않으니 먼저 <b>start.bat</b>을 실행해 주세요.</p>
-  <p class="hint"><button type="button" id="phoneBtn" class="ghost">휴대폰 연결</button></p>
   <details class="hint" id="addrBox">
     <summary>분석기 주소 (휴대폰에서 쓸 때)</summary>
     <p>휴대폰에서는 start.bat 검은 창에 나오는 주소(예: http://192.168.0.10:7777)를 넣고 저장하세요. 이 기기에만 저장됩니다.</p>
