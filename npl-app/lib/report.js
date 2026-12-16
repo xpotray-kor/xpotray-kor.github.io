@@ -23,13 +23,7 @@ function basisHtml(n, saleText, eok, esc) {
 }
 function buyListHtml(n, eok, esc) {
   const own = n.items.filter(x => x.private !== false);
-  return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)} <em id="nplV${x.no}" class="mini ${x.verdict === '부적합' ? 'bad' : 'good'}">${esc(x.verdict)} · ${esc(eok(x.profit))}</em></span><b id="nplBuy${x.no}">${esc(eok(x.buy))}</b><label>매입 비율 <input class="nplRate" data-no="${x.no}" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(x.rate * 100)}" aria-label="을구 ${x.no}번 매입 비율(%)">%</label><small id="nplPaid${x.no}">예상 배당 ${esc(eok(x.paid))}</small></li>`).join('')}</ul>`;
-}
-function cardNplHtml(n, no, eok, esc) {
-  const x = n.items.find(i => i.no === no);
-  if (!x) return '';
-  const cls = x.verdict === '부적합' ? 'vbad' : 'vgood';
-  return `<p class="pmnpl" id="pmNpl${no}"><b>NPL 분석</b> 배당 ${x.rank}순위 · 앞 순위 합계 ${esc(eok(x.before))} · 예상 배당 ${esc(eok(x.paid))} − 매입가 ${esc(eok(x.buy))} − 이전비용 ${esc(eok(x.fee))} = <b>${esc(eok(x.profit))}</b> <b class="${cls}">${esc(x.verdict)}</b><br><small>낙찰가가 ${esc(eok(x.breakEven))} 아래면 채권최고액을 다 받지 못합니다.</small></p>`;
+  return `<ul id="nplBuyList">${own.map(x => `<li><span class="who">을구 ${x.no}번 ${esc(x.who)} <em id="nplV${x.no}" class="mini ${x.verdict === '부적합' ? 'bad' : 'good'}">${esc(x.verdict)} · ${esc(eok(x.profit))}</em></span><span class="fx">예상 배당 ${esc(eok(x.paid))} × 매입 비율 <input class="nplRate" data-no="${x.no}" type="number" inputmode="numeric" min="1" max="100" step="1" value="${Math.round(x.rate * 100)}" aria-label="을구 ${x.no}번 매입 비율(%)">% = <b id="nplBuy${x.no}">${esc(eok(x.buy))}</b></span></li>`).join('')}</ul>`;
 }
 const stamp = a => a.npl ? stampHtml(a.npl, an.eok, esc) : '';
 const saleTextOf = a => a.sim ? `${a.sim.basis} ${an.eok(a.sim.salePrice)}` : '';
@@ -46,7 +40,6 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 ${an.nplCalc.toString()}
 ${stampHtml.toString()}
 ${basisHtml.toString()}
-${cardNplHtml.toString()}
 ${buyListHtml.toString()}
 const BASE = ${JSON.stringify(base).replace(/</g, '\\u003c')}, SALE = ${JSON.stringify(saleTextOf(a)).replace(/</g, '\\u003c')};
 const inputs = [...document.querySelectorAll('.nplRate')];
@@ -57,7 +50,6 @@ function redraw() {
   for (const x of n.items) {
     const b = document.getElementById('nplBuy' + x.no); if (b) b.textContent = eok(x.buy);
     const v = document.getElementById('nplV' + x.no); if (v) { v.textContent = x.verdict + ' · ' + eok(x.profit); v.className = 'mini ' + (x.verdict === '부적합' ? 'bad' : 'good'); }
-    const el = document.getElementById('pmNpl' + x.no); if (el) el.outerHTML = cardNplHtml(n, x.no, eok, esc);
   }
   document.getElementById('nplStamp').outerHTML = stampHtml(n, eok, esc);
   const box = document.getElementById('nplBox'); if (box) box.outerHTML = basisHtml(n, SALE, eok, esc);
@@ -107,7 +99,6 @@ function render(a, opts = {}) {
         <dt>생년월일</dt><dd class="hot">${esc(p.birth || '확인 불가')}</dd>
         <dt>주소</dt><dd class="hot">${esc(p.address || '확인 불가')}</dd>
       </dl>`).join('')}
-      ${a.npl ? cardNplHtml(a.npl, m.no, eok, esc) : ''}
       <p class="sub">채무자 ${esc(m.debtor || '-')} · 앞 순위 채권최고액 합계 ${esc(eok(m.seniorBefore))}${m.rowFromSA ? ' · 스피드옥션 표시: ' + esc(m.rowFromSA.status) : ''}</p>
       ${m.history.length ? `<p class="sub">이전 내역: ${m.history.map(h => esc(`${h.date} ${h.from ? h.from + ' → ' : ''}${h.to || h.cause}`)).join(' / ')}</p>` : ''}
     </article>`).join('');
@@ -190,7 +181,7 @@ h2{font-size:20px;margin:0 0 12px}
 .memo li{color:var(--red)}
 .memo li.p{font-weight:800}
 .memo .empty{color:var(--mute)}
-.buyband{margin-top:10px;border:1px solid #1f4e9c;border-radius:10px;padding:12px 14px}.bbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:6px}.bbhead b{color:#1f4e9c}.bbhead label{font-size:14px}.bbhead small{color:var(--mute);font-size:12px}.buyband input{width:4.2em;font:inherit;font-weight:700;color:#1f4e9c;border:1px solid #1f4e9c;border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}#nplBuyList{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}#nplBuyList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;background:var(--soft);border-radius:8px}#nplBuyList .who{font-size:14px;width:100%}#nplBuyList b{font-size:22px}#nplBuyList label{font-size:14px}#nplBuyList small{color:var(--mute);font-size:13px}
+.buyband{margin-top:10px;border:1px solid #1f4e9c;border-radius:10px;padding:12px 14px}.bbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:6px}.bbhead b{color:#1f4e9c}.bbhead label{font-size:14px}.bbhead small{color:var(--mute);font-size:12px}.buyband input{width:4.2em;font:inherit;font-weight:700;color:#1f4e9c;border:1px solid #1f4e9c;border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}#nplBuyList{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}#nplBuyList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;background:var(--soft);border-radius:8px}#nplBuyList .who{font-size:14px;width:100%}#nplBuyList .fx{font-size:15px}#nplBuyList b{font-size:22px;margin-left:2px}#nplBuyList small{color:var(--mute);font-size:13px}
 .memo h3.mh{font-size:16px;margin:16px 0 8px;color:var(--ink)}.memo h3.mh:first-of-type{margin-top:4px}
 .nplbox{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}.nplbox p{margin:0 0 6px}.nplbox ul{margin:0 0 6px}.nplbox li{color:var(--ink)}
 .vbad{color:#d0021b}.vgood{color:#1f4e9c}
@@ -235,7 +226,7 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
     <div><span>최저가${a.minPct ? ' (' + esc(a.minPct) + '%)' : ''}</span><b>${esc(eok(a.minPrice))}</b></div>
     <div><span>예상 낙찰가</span><b>${a.pred ? esc(eok(a.pred.point)) + ' · ' + esc(a.pred.expectRound) : '-'}</b></div>
   </div>
-  ${a.npl ? `<div class="buyband"><div class="bbhead"><b>NPL 예상 매입가</b><small>근저당마다 예상 배당 × 매입 비율 (기본 80%, 칸에서 바꿀 수 있음)</small></div>${buyListHtml(a.npl, eok, esc)}</div>` : ''}
+  ${a.npl ? `<div class="buyband"><div class="bbhead"><b>NPL 예상 매입가</b><small>매입 비율은 근저당마다 바꿀 수 있습니다 (기본 80%)</small></div>${buyListHtml(a.npl, eok, esc)}</div>` : ''}
 </section>
 
 
