@@ -149,8 +149,10 @@ function analyze({ detail, registries, listing, comps = [] }) {
     add('private', `소액임차인 최우선변제 약 ${eok(total)}이 개인 근저당보다 먼저 배당됩니다.`);
   }
 
+  const npl = nplVerdict({ privateMortgages, sim, eok });
+
   return {
-    sim, simNoFamily, pred,
+    sim, simNoFamily, pred, npl,
     caseNo: (detail.caseLine || '').match(/\d{4}\s*타경\s*\d+/)?.[0].replace(/\s/g, '') || '',
     caseKind: (detail.caseLine || '').match(/\((임의|강제)\)/)?.[1] || '',
     dept: (detail.caseLine || '').replace(/^.*?\)\s*/, ''),
@@ -163,6 +165,27 @@ function analyze({ detail, registries, listing, comps = [] }) {
     generatedAt: new Date(),
     won, eok,
   };
+}
+
+// ---- NPL 수익 판정 ----
+// 개인 근저당권을 사들여 배당으로 회수한다고 보고, 근저당별 예상 수익을 더해 판정합니다.
+// 매입가는 원금 추정치(채권최고액 ÷ 1.2)로, 이전 비용은 등록면허세·교육세(최고액의 0.24%)와 법무비 30만원으로 잡습니다.
+const NPL = { principalRatio: 1.2, transferTaxRate: 0.0024, legalFee: 300000, okFrom: 5e6, strongFrom: 2e7 };
+function nplVerdict({ privateMortgages, sim, eok }) {
+  const items = privateMortgages.map(pm => {
+    const got = sim && sim.rows.find(r => r.key === 'm' + pm.no);
+    const max = pm.maxAmount || 0;
+    const buy = Math.round(max / NPL.principalRatio / 1e4) * 1e4;
+    const cost = Math.round((max * NPL.transferTaxRate + NPL.legalFee) / 1e4) * 1e4;
+    const paid = got ? got.paid : 0;
+    return { no: pm.no, who: pm.people.map(p => p.name).join(', '), max, buy, cost, paid, profit: paid - buy - cost };
+  });
+  // 손해 나는 근저당은 사지 않는다고 보고, 수익 나는 것만 더합니다.
+  const profit = items.reduce((s, x) => s + Math.max(0, x.profit), 0);
+  const grade = !items.length || profit < NPL.okFrom ? 'bad' : profit < NPL.strongFrom ? 'ok' : 'strong';
+  const label = { bad: '부적합', ok: '적합', strong: '적극추천' }[grade];
+  const reason = !items.length ? '개인 근저당 없음' : `예상 수익 ${profit > 0 ? eok(profit) : '없음'}`;
+  return { grade, label, profit, reason, items, rule: NPL };
 }
 
 module.exports = { analyze, won, eok };
