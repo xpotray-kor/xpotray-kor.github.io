@@ -28,7 +28,7 @@ function render(a, opts = {}) {
   }).join('');
 
   const sched = a.schedule.map(s => `<tr><td>${esc(s.round)}</td><td>${esc(s.date)}</td><td class="n">${esc(won(s.min))}</td><td>${esc(s.result || '진행 예정')}</td></tr>`).join('');
-  const tenants = a.tenantRows.length ? a.tenantRows.map(t => `<tr${t.family ? ' class="fam"' : ''}><td>${esc(t.name)}${t.family ? ' <b class="tag">가족</b>' : ''}</td><td>${esc([t.move && '전입 ' + t.move, t.fixed && '확정 ' + t.fixed, t.claim && '배당요구 ' + t.claim].filter(Boolean).join(' · '))}</td><td class="n">${esc(eok(t.deposit))}${t.rent ? ' / 월 ' + esc(eok(t.rent)) : ''}</td><td>${t.opposable ? '<b class="red">있음</b>' : '없음'}</td><td>${t.small ? '해당 · ' + esc(eok(t.priority)) : '아님'}</td></tr>`).join('') : '';
+  const tenants = a.tenantRows.length ? a.tenantRows.map(t => `<tr${t.family ? ' class="fam"' : ''}><td>${esc(t.name)}${t.family ? ' <b class="tag">가족</b>' : ''}</td><td>${esc([t.move && '전입 ' + t.move, t.fixed && '확정 ' + t.fixed, t.claim && '배당요구 ' + t.claim].filter(Boolean).join(' · '))}</td><td class="n">${esc(eok(t.deposit))}${t.rent ? ' / 월 ' + esc(eok(t.rent)) : ''}</td><td>${t.opposable ? '<b class="red">있음</b>' : '없음'}</td><td>${(() => { const tot = a.sim && a.sim.smallPaid ? a.sim.smallPaid.get(t) || 0 : 0; return t.small ? '해당 · ' + esc(eok(t.priority)) + (tot > t.priority ? ' (후순위 담보 대비 총 ' + esc(eok(tot)) + ')' : '') : '아님'; })()}</td></tr>`).join('') : '';
   const simRows = (a.sim && a.sim.rows.length) ? a.sim.rows.map(r => {
     const alt = a.simNoFamily && a.simNoFamily.rows.find(x => x.key === r.key);
     const isP = r.key.startsWith('m') && a.privateMortgages.some(p => 'm' + p.no === r.key);

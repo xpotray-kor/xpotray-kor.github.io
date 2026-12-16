@@ -3,6 +3,7 @@ const { rule: smallRule } = require('./smalltenant');
 const won = n => (n == null ? '-' : n.toLocaleString('ko-KR') + '원');
 const eok = n => {
   if (n == null) return '-';
+  if (!n) return '0원';
   const e = Math.floor(n / 1e8), m = Math.round((n % 1e8) / 1e4);
   return (e ? e + '억' : '') + (m ? (e ? ' ' : '') + m.toLocaleString('ko-KR') + '만' : '') + '원' || '0원';
 };
@@ -105,8 +106,9 @@ function analyze({ detail, registries, listing }) {
   if (fails >= 3) add('normal', `${fails}회 유찰되어 최저가가 감정가의 ${minPct || '?'}%까지 내려왔습니다.`);
 
   // 배당 시뮬레이션 (최저가 낙찰 가정, 경매비용·당해세 제외)
-  const sim = simulate({ price: minPrice || appraisal, mortgages, tenants: tenantList });
-  const simNoFamily = tenantList.some(t => t.family && t.small) ? simulate({ price: minPrice || appraisal, mortgages, tenants: tenantList, excludeFamily: true }) : null;
+  const addr = (listing && listing.address) || detail.address || '';
+  const sim = simulate({ price: minPrice || appraisal, mortgages, tenants: tenantList, address: addr });
+  const simNoFamily = tenantList.some(t => t.family && t.small) ? simulate({ price: minPrice || appraisal, mortgages, tenants: tenantList, address: addr, excludeFamily: true }) : null;
   for (const pm of privateMortgages) {
     const who = pm.people.map(p => p.name).join(', ');
     const tag = `을구 ${pm.no}번 ${who}`;
@@ -125,6 +127,12 @@ function analyze({ detail, registries, listing }) {
     add('private', text + '.');
   }
   for (const n of tenantNotes.filter(n => n.level === 'private')) add('private', n.text);
+  for (const pm of privateMortgages) for (const t of tenantList.filter(t => t.small)) {
+    const r = smallRule(pm.date, addr, t.kind);
+    if (!r) continue;
+    const vsThis = Math.min(t.deposit, r.pay);
+    if (vsThis > t.priority) add('private', `을구 ${pm.no}번 ${pm.people.map(p => p.name).join(', ')}: 이 근저당은 ${pm.date}(${r.from} 개정 이후)에 설정돼, 임차인 ${t.name}은 이 근저당보다 ${eok(vsThis)}까지 먼저 받습니다. 선순위 담보(${t.base}) 기준 ${eok(t.priority)}과의 차액 ${eok(vsThis - t.priority)}은 이 개인 근저당 몫에서 빠집니다.`);
+  }
   if (privateMortgages.length && tenantList.some(t => t.small && !t.family)) {
     const total = tenantList.filter(t => t.small).reduce((s, t) => s + t.priority, 0);
     add('private', `소액임차인 최우선변제 약 ${eok(total)}이 개인 근저당보다 먼저 배당됩니다.`);
@@ -200,7 +208,7 @@ function analyzeTenants({ S, info, mortgages, baseDate, address, startDate, minP
         if (t.moveBeforeStart === false) cond.push('전입이 경매개시결정 이후라 대상이 아님');
         if (!t.claim) cond.push('배당요구 기록이 없음');
         else if (!t.claimOk) cond.push('배당요구가 종기 이후임');
-        notes.push({ level: 'normal', text: `임차인 ${t.name}: 보증금 ${dep}${t.converted ? ' (환산보증금 ' + eok(t.converted) + ')' : ''}이라 소액임차인에 해당하고, 최우선변제로 ${eok(t.priority)}까지 먼저 받을 수 있습니다 (${basis})${cond.length ? '. 다만 ' + cond.join(', ') : ''}.` });
+        notes.push({ level: 'normal', text: `임차인 ${t.name}: 보증금 ${dep}${t.converted ? ' (환산보증금 ' + eok(t.converted) + ')' : ''}이라 소액임차인에 해당하고, 최선순위 담보보다 ${eok(t.priority)}까지 먼저 받습니다 (${basis}). 그 뒤 개정 기준 이후 설정된 후순위 담보와는 그 설정일 기준으로 다시 비교합니다${cond.length ? '. 다만 ' + cond.join(', ') : ''}.` });
       } else if (t.deposit) {
         notes.push({ level: 'normal', text: `임차인 ${t.name}: 보증금 ${dep}${t.converted ? ' (환산 ' + eok(t.converted) + ')' : ''}은 소액임차인 범위(${eok(t.rule.limit)})를 넘어 최우선변제 대상이 아닙니다 (${t.rule.region}, ${t.base || '현재'} 기준).` });
       }
@@ -210,32 +218,48 @@ function analyzeTenants({ S, info, mortgages, baseDate, address, startDate, minP
       notes.push({ level: 'normal', text: `임차인 ${t.name}은(는) 소유자·채무자의 가족입니다 ("${t.family}"). 가족 간 임대차는 실제 보증금 지급과 차임 지급이 없으면 가장임차인으로 보아 ${t.small ? '최우선변제가 부정될 수 있어, 소액임차인으로 인정되는지가 이 사건의 핵심 쟁점입니다' : '배당에서 배척될 수 있습니다'}. 보증금 이체 내역, 계약서 작성 시기, 실제 거주 여부를 확인해야 합니다.` });
     }
     if (t.lateFixed) notes.push({ level: 'normal', text: `임차인 ${t.name}: 확정일자(${t.fixed})가 경매개시결정(${startDate}) 직전에 받아져 배당을 노린 임대차인지 의심받을 수 있습니다.` });
-    if (t.family && t.small) notes.push({ level: 'private', text: `가족 임차인 ${t.name}의 최우선변제(${eok(t.priority)})는 근저당보다 먼저 배당되므로, 근저당권자(채권 매입자 포함)는 배당이의로 배척을 다퉈 볼 수 있습니다.` });
+    if (t.family && t.small) notes.push({ level: 'private', text: `가족 임차인 ${t.name}의 최우선변제금은 근저당보다 먼저 배당되므로, 근저당권자(채권 매입자 포함)는 배당이의로 배척을 다퉈 볼 수 있습니다.` });
   }
   return { tenants, tenantNotes: notes };
 }
 
-// 최저가 기준 단순 배당: 최우선변제(매각가 1/2 한도) → 담보물권·확정일자 임차인 날짜순
-function simulate({ price, mortgages, tenants, excludeFamily = false }) {
+// 최저가 기준 단순 배당: 담보권자마다 그 설정일 기준 최우선변제액을 먼저 떼고(매각가 1/2 한도),
+// 담보물권·확정일자 임차인을 날짜순으로 배당. 선순위 담보가 다 받은 뒤 후순위 담보와는 그 설정일 기준으로 다시 비교.
+function simulate({ price, mortgages, tenants, address, excludeFamily = false }) {
   const rows = [];
   let left = price || 0;
-  const small = tenants.filter(t => t.small && !(excludeFamily && t.family));
-  const cap = Math.floor(left / 2);
-  const want = small.reduce((s, t) => s + t.priority, 0);
-  const ratio = want > cap ? cap / want : 1;
-  const paidSmall = new Map();
-  for (const t of small) { const v = Math.floor(t.priority * ratio); paidSmall.set(t, v); rows.push({ key: 't' + t.name, order: '최우선변제', name: t.name, claim: t.priority, paid: v }); left -= v; }
+  const half = Math.floor((price || 0) / 2);
+  const small = tenants.filter(t => t.deposit > 0 && !(excludeFamily && t.family) && t.moveBeforeStart !== false && t.claim);
+  const paidSmall = new Map(small.map(t => [t, 0]));
+  let smallTotal = 0;
+  const topUp = (date, label) => {
+    for (const t of small) {
+      const r = smallRule(date, address, t.kind);
+      const dep = t.kind === 'shop' ? t.deposit + t.rent * 100 : t.deposit;
+      if (!r || dep > r.limit) continue;
+      const target = Math.min(t.deposit, r.pay);
+      let add = Math.max(0, target - paidSmall.get(t));
+      add = Math.min(add, half - smallTotal, left);
+      if (add <= 0) continue;
+      paidSmall.set(t, paidSmall.get(t) + add); smallTotal += add; left -= add;
+      rows.push({ key: 't' + t.name + date, order: label, name: t.name, claim: add, paid: add, tenant: t.name });
+    }
+  };
   const queue = [];
-  for (const m of mortgages.filter(m => m.alive)) queue.push({ key: 'm' + m.no, date: m.date, order: `을${m.no} 근저당`, name: m.holders.map(h => h.name).join(', '), claim: m.maxAmount || 0 });
+  for (const m of mortgages.filter(m => m.alive)) queue.push({ key: 'm' + m.no, date: m.date, mortgage: true, order: `을${m.no} 근저당`, name: m.holders.map(h => h.name).join(', '), claim: m.maxAmount || 0 });
   for (const t of tenants) {
     if (excludeFamily && t.family) continue;
     if (!t.fixed || !t.move || !t.claim) continue;
-    const eff = [t.fixed, nextDay(t.move)].sort()[1];
-    const rest = t.deposit - (paidSmall.get(t) || 0);
-    if (rest > 0) queue.push({ key: 'u' + t.name, date: eff, order: '확정일자 임차인', name: t.name, claim: rest });
+    queue.push({ key: 'u' + t.name, date: [t.fixed, nextDay(t.move)].sort()[1], order: '확정일자 임차인', name: t.name, tenantRef: t });
   }
   queue.sort((a, b) => a.date.localeCompare(b.date));
-  for (const q of queue) { const v = Math.max(0, Math.min(left, q.claim)); left -= v; rows.push({ ...q, paid: v }); }
-  return { price, rows, left };
+  let first = true;
+  for (const q of queue) {
+    if (q.mortgage) { topUp(q.date, first ? `최우선변제 (${q.date} 담보 기준)` : `최우선변제 추가 (${q.order} ${q.date} 기준)`); first = false; }
+    const claim = q.tenantRef ? Math.max(0, q.tenantRef.deposit - (paidSmall.get(q.tenantRef) || 0)) : q.claim;
+    const v = Math.max(0, Math.min(left, claim)); left -= v; rows.push({ ...q, claim, paid: v });
+  }
+  if (first) topUp(new Date().toISOString().slice(0, 10), '최우선변제 (담보 없음, 현재 기준)');
+  return { price, rows, left, smallPaid: paidSmall };
 }
 function nextDay(d) { const x = new Date(d); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10); }
