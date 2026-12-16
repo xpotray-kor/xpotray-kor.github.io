@@ -60,6 +60,18 @@ for (const el of inputs) el.addEventListener('input', redraw);
 </script>`;
 }
 
+// 네이버부동산 검색어: '읍면동(리) + 단지명'이 있으면 그것, 없으면 지번까지의 주소
+function naverQuery(address) {
+  const addr = String(address || '').replace(/\s+/g, ' ').trim();
+  const m = addr.match(/^(.*?)\s(\d+(?:-\d+)?)\s+([^\s\[(]+?)(?:아파트|APT)?(?=[\s\[(]|$)/);
+  if (!m) return addr.split(' ').slice(0, 4).join(' ');
+  const area = m[1].split(' ').pop();
+  const name = m[3];
+  if (/^\d|동$|호$|층$|^제/.test(name)) return `${m[1]} ${m[2]}`;
+  return `${area} ${name}`;
+}
+const naverUrl = address => 'https://m.land.naver.com/search/result/' + encodeURIComponent(naverQuery(address));
+
 // 실거래가 (최근 N년) + 타입(전용면적) 선택
 function tradeSection(a) {
   const th = a.tradeHistory;
@@ -68,7 +80,7 @@ function tradeSection(a) {
   const mine = types.find(t => a.areaM2 && Math.abs(t - a.areaM2) < 1);
   const opt = t => `<option value="${t}"${t === mine ? ' selected' : ''}>전용 ${t}㎡ (${(t / 3.3058).toFixed(1)}평)${t === mine ? ' · 이 물건' : ''} · ${th.rows.filter(r => r.area === t).length}건</option>`;
   const data = JSON.stringify(th.rows.map(r => [r.date, r.area, r.floor, r.price])).replace(/</g, '\\u003c');
-  return `<section id="trades"><h2>실거래가 (최근 ${th.years || 2}년)</h2>
+  return `<section id="trades"><div class="h2row"><h2>실거래가 (최근 ${th.years || 2}년)</h2>${a.address ? `<a class="nvlink" href="${esc(naverUrl(a.address))}" target="_blank" rel="noopener noreferrer" title="${esc(naverQuery(a.address))} 네이버부동산 검색 (새 탭)">네이버부동산 바로가기 →</a>` : ''}</div>
 <form class="calc" onsubmit="return false"><label for="tradeType">타입</label><select id="tradeType"><option value="">전체 · ${th.rows.length}건</option>${types.map(opt).join('')}</select></form>
 <div class="key" id="tradeSum"></div>
 <div class="scroll" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>계약일</th><th>전용면적</th><th>층</th><th>거래금액</th></tr></thead><tbody id="tradeBody"></tbody></table></div>
@@ -186,7 +198,7 @@ h2{font-size:20px;margin:0 0 12px}
 .buyband{margin-top:10px;border:1px solid var(--blue);border-radius:10px;padding:12px 14px}.bbhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:6px}.bbhead b{color:var(--blue)}.bbhead label{font-size:14px}.bbhead small{color:var(--mute);font-size:12px}.buyband input{width:4.2em;font:inherit;font-weight:700;color:var(--blue);border:1px solid var(--blue);border-radius:6px;padding:1px 4px;margin:0 2px;background:var(--bg);text-align:right}#nplBuyList{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}#nplBuyList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 10px;background:var(--soft);border-radius:8px}#nplBuyList .who{font-size:14px;width:100%}#nplBuyList .fx{font-size:15px}#nplBuyList b{font-size:22px;margin-left:2px}#nplBuyList small{color:var(--mute);font-size:13px}
 .memo h3.mh{font-size:16px;margin:16px 0 8px;color:var(--ink)}.memo h3.mh:first-of-type{margin-top:4px}
 .nplbox{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}.nplbox p{margin:0 0 6px}.nplbox ul{margin:0 0 6px}.nplbox li{color:var(--ink)}
-.vbad{color:var(--red)}.vgood{color:var(--blue)}
+.vbad{color:var(--red)}.h2row{display:flex;align-items:baseline;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-bottom:12px}.h2row h2{margin:0}.nvlink{font-size:14px;font-weight:700;color:light-dark(#03a94d,#3ddc84);text-decoration:none;border:1px solid currentColor;border-radius:999px;padding:5px 12px;white-space:nowrap}.nvlink:hover{background:light-dark(#03c75a,#03c75a);color:#fff;border-color:#03c75a}.vgood{color:var(--blue)}
 .npltab{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}.npltab th,.npltab td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}.npltab th{font-size:12px;color:var(--mute);white-space:nowrap}.npltab td.n{text-align:right;white-space:nowrap}.npltab tr.inst td{color:var(--mute)}.npltab small{font-size:11px;color:var(--mute)}
 .pmnpl{margin:10px 0 4px;padding:8px 10px;border-left:3px solid var(--blue);background:var(--bg);border-radius:6px;font-size:14px}.pmnpl small{color:var(--mute)}
 section.head{position:relative}section.head>p,section.head>h1{padding-right:150px}.key b{word-break:keep-all}
@@ -278,4 +290,4 @@ ${simRows ? `<section id="dist"><h2 id="distTitle">배당표 (${esc(a.sim.basis)
 </main>${theme.BUTTON}${calcScript}${nplScript(a)}</body></html>`;
 }
 
-module.exports = { render };
+module.exports = { naverQuery, render };
