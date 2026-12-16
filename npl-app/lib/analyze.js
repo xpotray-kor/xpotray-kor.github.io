@@ -161,8 +161,8 @@ function analyze({ detail, registries, listing, comps = [], tradeHistory = null 
   // NPL 수익 판정: 개인 근저당 채권을 사서 배당으로 회수한다고 보고
   // 수익 = 예상 배당 − 채권 매입가(예상 배당의 BUY_RATE, 기본 80%) − 근저당 이전비용(채권최고액 0.24% + 법무사 등 30만원)
   // 리포트 화면에서 비율을 바꾸면 같은 nplCalc로 다시 계산한다.
-  // 근저당마다 따로 분석 (개인 근저당이 판정 대상, 기관 근저당은 참고용으로 같은 기준 계산)
-  const nplBase = mortgages.map(m => {
+  // 개인 근저당마다 따로 분석
+  const nplBase = privateMortgages.map(m => {
     const got = sim.rows.find(r => r.key === 'm' + m.no);
     if (!got) return null;
     const alt = simNoFamily && simNoFamily.rows.find(r => r.key === 'm' + m.no);
