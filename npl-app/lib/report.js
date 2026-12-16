@@ -127,7 +127,7 @@ main{max-width:1040px;margin:0 auto;padding:28px 16px 64px;display:grid;gap:36px
 h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:6px 0 10px;font-weight:800}
 h2{font-size:20px;margin:0 0 12px}
 .meta{color:var(--mute);margin:0}
-.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:18px}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:18px}
 .key div{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .key div.slab{background:var(--slab);color:#101418;border-color:var(--slab)}
 .key span{display:block;font-size:13px;color:inherit;opacity:.75}
@@ -138,14 +138,15 @@ h2{font-size:20px;margin:0 0 12px}
 .memo li{color:var(--red)}
 .memo li.p{font-weight:800}
 .memo .empty{color:var(--mute)}
+.key .buy{border-color:#1f4e9c}.key .buy span{color:#1f4e9c;font-weight:700}.key .buy small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
 .memo h3.mh{font-size:16px;margin:16px 0 8px;color:var(--ink)}.memo h3.mh:first-of-type{margin-top:4px}
 .nplbox{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}.nplbox p{margin:0 0 6px}.nplbox ul{margin:0 0 6px}.nplbox li{color:var(--ink)}
 .vbad{color:#d0021b}.vgood{color:#1f4e9c}
-section.head{position:relative;padding-right:150px}
+section.head{position:relative}section.head>p,section.head>h1{padding-right:150px}.key b{word-break:keep-all}
 .stamp{position:absolute;top:0;right:0;transform:rotate(-8deg);border:4px double currentColor;border-radius:10px;padding:8px 14px;text-align:center;line-height:1.2;background:color-mix(in srgb,currentColor 6%,transparent)}
 .stamp b{display:block;font-size:28px;letter-spacing:.08em}.stamp span{display:block;font-size:12px;font-weight:700;margin-top:2px}
 .stamp.bad{color:#d0021b}.stamp.good{color:#1f4e9c}
-@media (max-width:560px){section.head{padding-right:0;padding-top:76px}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
+@media (max-width:560px){section.head{padding-top:76px}section.head>p,section.head>h1{padding-right:0}.stamp b{font-size:22px}.key b{font-size:19px;word-break:keep-all}}
 .pms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
 .pm{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--soft)}
 .pm header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -178,6 +179,7 @@ ${opts.back ? `<p class="meta"><a href="${esc(opts.back)}" style="color:inherit"
     <div><span>감정가</span><b>${esc(eok(a.appraisal))}</b></div>
     <div><span>최저가${a.minPct ? ' (' + esc(a.minPct) + '%)' : ''}</span><b>${esc(eok(a.minPrice))}</b></div>
     <div><span>예상 낙찰가</span><b>${a.pred ? esc(eok(a.pred.point)) + ' · ' + esc(a.pred.expectRound) : '-'}</b></div>
+    ${a.npl ? `<div class="buy"><span>NPL 예상 매입가</span><b>${esc(eok(a.npl.items.reduce((t, x) => t + x.buy, 0)))}</b><small>예상 배당 ${esc(eok(a.npl.items.reduce((t, x) => t + x.paid, 0)))}의 ${Math.round(a.npl.buyRate * 100)}%</small></div>` : ''}
   </div>
 </section>
 
