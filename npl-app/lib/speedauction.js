@@ -1,6 +1,6 @@
 // 스피드옥션 접속: 로그인, 사건 검색, 물건 상세, 등기부 PDF 내려받기
 const { chromium } = require('playwright');
-const { startDnsProxy } = require('./dnsproxy');
+const { startDnsProxy, proxyError } = require('./dnsproxy');
 
 const BASE = 'https://www.speedauction.co.kr';
 // Vercel 같은 서버리스에서는 Playwright 브라우저 대신 @sparticuz/chromium(서버리스용 크롬)을 씁니다
@@ -22,10 +22,12 @@ class SpeedAuction {
         args: sparticuz.args,
         executablePath: await sparticuz.executablePath(), headless: true, proxy: { server: proxy },
       });
+      this.proxy = proxy;
     } else {
       this.browser = await chromium.launch({ headless: this.headless });
     }
-    this.ctx = await this.browser.newContext({ locale: 'ko-KR' });
+    // 등기부 PDF 내려받기(ctx.request)도 같은 프록시를 쓰도록 컨텍스트에도 지정
+    this.ctx = await this.browser.newContext({ locale: 'ko-KR', ...(this.proxy ? { proxy: { server: this.proxy } } : {}) });
   }
 
   async newPage() {
@@ -40,7 +42,10 @@ class SpeedAuction {
     if (!this.id || !this.pw) throw new Error('스피드옥션 아이디/비밀번호가 설정되지 않았습니다 (.env 파일 확인).');
     const p = await this.newPage();
     try {
-      await p.goto(BASE + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await p.goto(BASE + '/', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(e => {
+        const why = SERVERLESS && proxyError();
+        throw new Error(why ? `스피드옥션에 연결하지 못했습니다: ${why}` : e.message);
+      });
       await p.fill('#id', this.id);
       await p.fill('#pw', this.pw);
       await p.press('#pw', 'Enter');
