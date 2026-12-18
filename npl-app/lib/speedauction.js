@@ -2,6 +2,8 @@
 const { chromium } = require('playwright');
 
 const BASE = 'https://www.speedauction.co.kr';
+// Vercel 같은 서버리스에서는 Playwright 브라우저 대신 @sparticuz/chromium(서버리스용 크롬)을 씁니다
+const SERVERLESS = !!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 
 class SpeedAuction {
   constructor({ id, pw, headless = true }) {
@@ -11,7 +13,12 @@ class SpeedAuction {
 
   async open() {
     if (this.ctx) return;
-    this.browser = await chromium.launch({ headless: this.headless });
+    if (SERVERLESS) {
+      const sparticuz = (await import('@sparticuz/chromium')).default;
+      this.browser = await chromium.launch({ args: sparticuz.args, executablePath: await sparticuz.executablePath(), headless: true });
+    } else {
+      this.browser = await chromium.launch({ headless: this.headless });
+    }
     this.ctx = await this.browser.newContext({ locale: 'ko-KR' });
   }
 

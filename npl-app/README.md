@@ -33,3 +33,18 @@
 3. 검은 창에 `https://○○○.trycloudflare.com` 외부 주소가 나오고, 같은 주소가 `외부주소.txt` 에도 저장됩니다.
 4. 휴대폰에서 그 주소를 열고 PIN을 넣으면 됩니다. 분석기를 다시 켤 때마다 주소가 바뀝니다.
    (고정 주소가 필요하면 Cloudflare 계정과 도메인으로 이름 있는 터널을 만들거나 Tailscale을 쓰세요.)
+
+## Vercel(인터넷 주소)로 쓰기 — PC를 켜 두지 않아도 됨
+
+1. Vercel에서 **Add New → Project → Import Git Repository**로 `xpotray-kor.github.io` 저장소를 고릅니다.
+2. **Root Directory**: `npl-app` (Edit 눌러 선택). **Framework Preset**: `Other`. Build/Output 설정은 비워 둡니다 (`vercel.json`에 들어 있음).
+3. **Environment Variables**에 넣을 값
+   - `SPEEDAUCTION_ID`, `SPEEDAUCTION_PW`: 스피드옥션 계정
+   - `ACCESS_PIN`: 6자리 이상 숫자 (인터넷에 공개되는 주소라 꼭 필요)
+   - `SESSION_SECRET` (선택): 아무 긴 문자열. 바꾸면 모든 기기에서 PIN을 다시 묻습니다.
+4. **Deploy**를 누르면 `https://○○○.vercel.app` 주소가 생깁니다. 홈페이지(xpotray-kor.github.io/npl/)의 "분석기 주소"에 이 주소를 저장하면 거기서 검색해도 됩니다.
+
+- 분석 한 건은 서울 리전(icn1)에서 보통 40초에서 1분 걸립니다. 함수 최대 실행 시간은 300초로 잡혀 있습니다.
+- Vercel에서는 서버리스용 크롬(@sparticuz/chromium)을 쓰고, 결과는 저장하지 않습니다 (같은 사건을 다시 열면 다시 분석).
+- 휴대폰 연결(QR)·외부 주소 화면은 PC 실행에서만 나옵니다.
+- PC에서 start.bat 으로 쓰는 방법은 그대로 동작합니다.

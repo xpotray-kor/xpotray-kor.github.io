@@ -2,10 +2,13 @@
   "name": "npl-analyzer",
   "version": "0.1.0",
   "private": true,
-  "description": "경매사건번호로 스피드옥션 권리분석과 개인근저당 정보를 정리하는 로컬 앱",
+  "description": "경매사건번호로 스피드옥션 권리분석과 개인근저당 정보를 정리하는 앱 (PC 또는 Vercel)",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
+  "scripts": {
+    "start": "node server.js"
+  },
   "dependencies": {
+    "@sparticuz/chromium": "^158.0.1",
     "pdfjs-dist": "^4.10.38",
     "playwright": "^1.49.0",
     "qrcode": "^1.5.4"
