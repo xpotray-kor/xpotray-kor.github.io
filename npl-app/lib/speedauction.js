@@ -1,5 +1,6 @@
 // 스피드옥션 접속: 로그인, 사건 검색, 물건 상세, 등기부 PDF 내려받기
 const { chromium } = require('playwright');
+const { startDnsProxy } = require('./dnsproxy');
 
 const BASE = 'https://www.speedauction.co.kr';
 // Vercel 같은 서버리스에서는 Playwright 브라우저 대신 @sparticuz/chromium(서버리스용 크롬)을 씁니다
@@ -15,7 +16,12 @@ class SpeedAuction {
     if (this.ctx) return;
     if (SERVERLESS) {
       const sparticuz = (await import('@sparticuz/chromium')).default;
-      this.browser = await chromium.launch({ args: sparticuz.args, executablePath: await sparticuz.executablePath(), headless: true });
+      // 크롬이 주소(DNS)를 못 찾는 경우가 있어, 연결은 Node 쪽 작은 프록시가 대신함 (lib/dnsproxy.js)
+      const proxy = await startDnsProxy();
+      this.browser = await chromium.launch({
+        args: sparticuz.args,
+        executablePath: await sparticuz.executablePath(), headless: true, proxy: { server: proxy },
+      });
     } else {
       this.browser = await chromium.launch({ headless: this.headless });
     }
