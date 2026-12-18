@@ -210,6 +210,15 @@ async function handler(req, res) {
       if (!hasToken(req)) return send(401, pinPage('', url.pathname + url.search));
     }
     if (url.pathname === '/' || url.pathname === '/index.html') return send(200, searchPage('', '', '', !fromOutside(req)));
+    // 접속 진단 (PIN 확인 뒤에만 열림): 이 서버에서 스피드옥션에 연결되는지
+    if (url.pathname === '/check') {
+      const r = await require('./lib/netcheck').runCheck();
+      return send(200, shell('접속 진단', `<h1>접속 진단</h1>
+<p><b>${esc(r.verdict)}</b></p>
+<div class="list"><p>바깥 IP: ${esc(r.ip)}<br>리전: ${esc(r.region)}<br>시각: ${esc(r.time)}</p>
+${r.rows.map(x => `<p>${x.ok ? '✅' : '❌'} <b>${esc(x.host)}</b> ${esc(x.step)}: ${esc(x.why)}${x.ms != null ? ` (${x.ms}ms)` : ''}</p>`).join('')}</div>
+<p><a class="btn ghost" href="/check">다시 확인</a></p><p><a href="/">검색으로 돌아가기</a></p>`));
+    }
     if (url.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); return res.end('ok'); }
     const year = (q.get('year') || '').trim();
     const no = String(Number((q.get('no') || '').replace(/\D/g, '')) || '');
