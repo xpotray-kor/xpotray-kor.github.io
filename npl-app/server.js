@@ -1,5 +1,6 @@
-// NPL 분석기 로컬 서버: 검색 페이지 → (법원 선택) → 분석 페이지
-// 대표님 PC에서만 열리도록 127.0.0.1에만 붙습니다.
+// NPL 분석기 서버: 검색 페이지 → (법원 선택) → 분석 페이지
+// PC에서는 `node server.js`(start.bat)로 127.0.0.1에만 붙고,
+// Vercel에서는 api/index.js 가 이 파일의 handler 를 함수로 씁니다 (항상 PIN 필요).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +11,7 @@ const { getTrades } = require('./lib/molit');
 const { render } = require('./lib/report');
 
 const PORT = Number(process.env.PORT || 7777);
+const ON_VERCEL = !!process.env.VERCEL;
 
 // .env 읽기 (SPEEDAUCTION_ID, SPEEDAUCTION_PW)
 const envFile = path.join(__dirname, '.env');
@@ -24,10 +26,17 @@ const PIN = (process.env.ACCESS_PIN || '').trim();
 const HOST = PIN ? '0.0.0.0' : '127.0.0.1';
 const crypto = require('crypto');
 const os = require('os');
-// 쿠키 값: 이 PC에만 저장된 무작위 비밀값 + PIN 으로 만든 값 (PIN을 바꾸면 다시 입력)
-const secretFile = path.join(__dirname, '.session-secret');
-if (PIN && !fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'));
-const TOKEN = PIN ? crypto.createHash('sha256').update(fs.readFileSync(secretFile, 'utf8') + ':' + PIN).digest('hex') : '';
+// 쿠키 값: 비밀값 + PIN 으로 만든 값 (PIN을 바꾸면 다시 입력)
+// PC: 이 PC에만 저장된 무작위 비밀값(.session-secret). Vercel: 파일을 저장할 수 없으므로
+// SESSION_SECRET 환경변수, 없으면 스피드옥션 계정 정보로 만든 값 (계정 비밀번호를 바꾸면 다시 입력)
+function sessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  if (ON_VERCEL) return crypto.createHash('sha256').update(`npl-session:${process.env.SPEEDAUCTION_ID || ''}:${process.env.SPEEDAUCTION_PW || ''}`).digest('hex');
+  const secretFile = path.join(__dirname, '.session-secret');
+  if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'));
+  return fs.readFileSync(secretFile, 'utf8');
+}
+const TOKEN = PIN ? crypto.createHash('sha256').update(sessionSecret() + ':' + PIN).digest('hex') : '';
 const fails = new Map(); // ip → {n, until}
 const isLocal = ip => /^(::1|127\.|::ffff:127\.)/.test(ip || '');
 // 터널(cloudflared)을 거쳐 온 접속은 PC 안에서 온 것처럼 보이므로, 전달 헤더가 있으면 외부 접속으로 봄
@@ -159,13 +168,13 @@ const pinPage = (err = '', next = '/') => shell('NPL 분석기 · PIN', `
 
 const errorPage = (m) => shell('오류', `<h1>분석하지 못했습니다</h1><p class="err">${esc(m)}</p><p><a href="/">다시 검색</a></p>`);
 
-const server = http.createServer(async (req, res) => {
+async function handler(req, res) {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
   const q = url.searchParams;
   const send = (code, html) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html); };
   try {
     // 다른 기기(휴대폰)에서 들어오면 PIN 확인
-    const ip = req.headers['cf-connecting-ip'] || req.socket.remoteAddress;
+    const ip = req.headers['cf-connecting-ip'] || (ON_VERCEL && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
     // 외부 주소·QR 은 이 PC에서만 (홈페이지 검색 화면이 이 PC의 분석기에 물어볼 때 포함)
     if (url.pathname === '/tunnel-log') {
       if (fromOutside(req)) return send(403, errorPage('이 화면은 분석기가 켜진 PC에서만 열 수 있습니다.'));
@@ -182,7 +191,8 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ url: publicUrl, qr: publicUrl ? await qrSvg(publicUrl) : '' }));
     }
     if (fromOutside(req) && url.pathname !== '/health') {
-      if (!PIN) return send(403, errorPage('외부 접속은 .env 에 ACCESS_PIN 을 넣어야 열립니다.'));
+      if (!PIN) return send(403, errorPage(ON_VERCEL ? 'Vercel 환경변수에 ACCESS_PIN(6자리 이상)을 넣고 다시 배포해 주세요.' : '외부 접속은 .env 에 ACCESS_PIN 을 넣어야 열립니다.'));
+      if (ON_VERCEL && PIN.length < 6) return send(403, errorPage('인터넷에 공개되는 주소라서 ACCESS_PIN 은 6자리 이상이어야 합니다. Vercel 환경변수를 고친 뒤 다시 배포해 주세요.'));
       if (url.pathname === '/login' && req.method === 'POST') {
         const f = fails.get(ip) || { n: 0, until: 0 };
         if (f.until > Date.now()) return send(429, pinPage('입력 실패가 많아 10분 동안 잠겼습니다.'));
@@ -191,7 +201,7 @@ const server = http.createServer(async (req, res) => {
         const next = new URLSearchParams(body).get('next') || '/';
         if (pin && crypto.timingSafeEqual(Buffer.from(crypto.createHash('sha256').update(pin).digest('hex')), Buffer.from(crypto.createHash('sha256').update(PIN).digest('hex')))) {
           fails.delete(ip);
-          res.writeHead(303, { 'Set-Cookie': `npl=${TOKEN}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`, Location: next.startsWith('/') ? next : '/' });
+          res.writeHead(303, { 'Set-Cookie': `npl=${TOKEN}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${ON_VERCEL ? '; Secure' : ''}`, Location: next.startsWith('/') ? next : '/' });
           return res.end();
         }
         f.n++; if (f.n >= 10) { f.n = 0; f.until = Date.now() + 600000; } fails.set(ip, f);
@@ -221,8 +231,12 @@ const server = http.createServer(async (req, res) => {
     console.error(e);
     send(500, errorPage(e.message));
   }
-});
+}
+module.exports = handler;
 
+// PC에서 직접 실행할 때만 서버를 띄움 (Vercel은 handler 만 가져다 씀)
+if (require.main === module) {
+const server = http.createServer(handler);
 server.on('error', e => {
   if (e.code === 'EADDRINUSE') console.log(`이미 다른 창에서 분석기가 실행 중입니다 (포트 ${PORT}). 기존 검은 창을 쓰거나 닫고 다시 실행하세요.`);
   else console.log('분석기를 시작하지 못했습니다: ' + e.message);
@@ -238,6 +252,9 @@ server.listen(PORT, HOST, () => {
   if (PIN && /^(on|1|yes)$/i.test(process.env.PUBLIC_URL || '')) startTunnel();
   if (!process.env.SPEEDAUCTION_ID || !process.env.SPEEDAUCTION_PW) console.log('주의: .env 파일에 SPEEDAUCTION_ID / SPEEDAUCTION_PW 를 넣어 주세요.');
 });
+process.on('exit', () => { if (tunnel) tunnel.kill(); });
+process.on('SIGINT', async () => { if (sa) await sa.close().catch(() => {}); process.exit(0); });
+}
 // 외부 주소: Cloudflare 무료 임시 터널 (계정 필요 없음). 실행할 때마다 주소가 바뀜
 let tunnel = null;
 let publicUrl = '';
@@ -307,6 +324,3 @@ function startTunnel(attempt = 1) {
     console.log('외부 주소를 만들지 못했습니다. 분석기 폴더의 tunnel-log.txt 를 로비에게 보내 주세요. 같은 와이파이 주소는 계속 쓸 수 있습니다.');
   });
 }
-process.on('exit', () => { if (tunnel) tunnel.kill(); });
-
-process.on('SIGINT', async () => { if (sa) await sa.close().catch(() => {}); process.exit(0); });
